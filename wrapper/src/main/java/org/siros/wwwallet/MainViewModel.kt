@@ -24,6 +24,51 @@ import kotlin.uuid.Uuid
 
 @SuppressLint("StaticFieldLeak")
 class MainViewModel : ViewModel() {
+    private var dcApiRequestId: String? = null
+    private var dcApiRequestHandler: DcApiRequestHandler? = null
+
+    fun handleDcApiRequest(id: String) {
+        val intent = DcApiCoordinator.instance.claim(id) ?: return
+        dcApiRequestId = id
+        val context = activity?.applicationContext
+        if (context == null) {
+            Timber.e("Cannot handle DC-API request without a wallet activity.")
+            DcApiCoordinator.instance.walletDestroyed(id, "The wallet is not available.")
+            dcApiRequestId = null
+            return
+        }
+        val handler =
+            DcApiRequestHandler(context, this, viewModelScope) { result ->
+                dcApiRequestId = null
+                dcApiRequestHandler = null
+                DcApiCoordinator.instance.complete(id, result)
+            }
+        dcApiRequestHandler = handler
+        handler.handle(intent)
+    }
+
+    fun completeDcApiRequest(
+        response: String?,
+        error: String?,
+    ) {
+        val handler = dcApiRequestHandler
+        if (handler == null) {
+            Timber.w("Ignoring DC-API response without an active request.")
+            return
+        }
+        handler.complete(response, error)
+    }
+
+    override fun onCleared() {
+        dcApiRequestId?.let {
+            val message = activity?.getString(R.string.error_dc_api_wallet_closed) ?: "The wallet was closed."
+            DcApiCoordinator.instance.walletDestroyed(it, message)
+        }
+        dcApiRequestId = null
+        dcApiRequestHandler = null
+        super.onCleared()
+    }
+
     var activity: MainActivity? = null
         set(value) {
             if (value != null) {

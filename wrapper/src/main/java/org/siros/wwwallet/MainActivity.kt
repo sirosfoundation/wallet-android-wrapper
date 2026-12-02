@@ -5,7 +5,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.util.Base64
 import android.view.ViewGroup
 import android.webkit.ServiceWorkerClient
 import android.webkit.ServiceWorkerController
@@ -38,36 +37,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.credentials.DigitalCredential
 import androidx.credentials.ExperimentalDigitalCredentialApi
-import androidx.credentials.GetCredentialResponse
-import androidx.credentials.GetDigitalCredentialOption
-import androidx.credentials.exceptions.GetCredentialUnknownException
-import androidx.credentials.provider.PendingIntentHandler
-import androidx.credentials.provider.ProviderGetCredentialRequest
-import androidx.credentials.registry.provider.selectedCredentialSet
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.Json
 import org.siros.wwwallet.bridging.DebugMenuHandler
 import org.siros.wwwallet.bridging.WalletJsBridge
 import org.siros.wwwallet.credentials.AndroidContainer
 import org.siros.wwwallet.credentials.YubicoContainer
 import org.siros.wwwallet.facetec.FaceTecManager
 import org.siros.wwwallet.facetec.FaceTecProvider
-import org.siros.wwwallet.json.DcApiRequests
 import org.siros.wwwallet.util.ShakeDetector
 import org.siros.wwwallet.webkit.WalletWebChromeClient
 import org.siros.wwwallet.webkit.WalletWebViewClient
 import timber.log.Timber
 import ui.EnterBaseUrlDialog
 import java.lang.ref.WeakReference
-import java.security.MessageDigest
 
 class MainActivity : ComponentActivity() {
     val vm: MainViewModel by viewModels<MainViewModel>()
@@ -89,8 +77,6 @@ class MainActivity : ComponentActivity() {
     private val webChromeClient: WebChromeClient = WalletWebChromeClient(this)
 
     private lateinit var shakeDetector: ShakeDetector
-
-    private var lastCredentialRequest: ProviderGetCredentialRequest? = null
 
     @OptIn(ExperimentalDigitalCredentialApi::class)
     private val javascriptInterfaceCreator: (WebView) -> WalletJsBridge = { webView ->
@@ -115,20 +101,9 @@ class MainActivity : ComponentActivity() {
                     FaceTecProvider.getManager().startPhotoIdMatch(this, photoIdMatchLauncher)
                 },
                 { responseJson, error ->
-                    val request = lastCredentialRequest
-                    lastCredentialRequest = null
-
-                    if (responseJson == null || request == null) {
-                        finishWithException(error ?: getString(R.string.error_unknown))
-                        return@WalletJsBridge
+                    lifecycleScope.launch(Dispatchers.Main) {
+                        vm.completeDcApiRequest(responseJson, error)
                     }
-
-                    val response = GetCredentialResponse(DigitalCredential(responseJson))
-                    val resultData = Intent()
-                    PendingIntentHandler.setGetCredentialResponse(resultData, response, request)
-                    setResult(RESULT_OK, resultData)
-
-                    finish()
                 },
             )
 
@@ -234,8 +209,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent) {
-        if (intent.action == "androidx.credentials.registry.provider.action.GET_CREDENTIAL") {
-            handleGetCredential(intent)
+        if (intent.action == DcApiActivity.ACTION_HANDLE_REQUEST) {
+            intent.getStringExtra(DcApiActivity.EXTRA_REQUEST_ID)?.let(vm::handleDcApiRequest)
             return
         }
 
@@ -247,100 +222,6 @@ class MainActivity : ComponentActivity() {
             null -> Unit
             else -> Timber.e("Cannot handle ${intent.scheme}.")
         }
-    }
-
-    // https://developer.android.com/identity/digital-credentials/credential-holder/credential-holder#handle-selected-credential
-    @OptIn(ExperimentalDigitalCredentialApi::class)
-    private fun handleGetCredential(intent: Intent) {
-        val request = PendingIntentHandler.retrieveProviderGetCredentialRequest(intent)
-
-        val selectedIds =
-            request
-                ?.selectedCredentialSet
-                ?.credentials
-                ?.map { it.credentialId }
-
-        if (selectedIds.isNullOrEmpty()) {
-            Timber.e("Could not handle DC-API GET_CREDENTIAL: No credential ID given!")
-            finishWithException(getString(R.string.error_no_credential_id_given))
-            return
-        }
-
-        val option = request.credentialOptions.first { it is GetDigitalCredentialOption } as? GetDigitalCredentialOption
-
-        if (option == null) {
-            Timber.e("Could not handle DC-API GET_CREDENTIAL: No credential options given!")
-            finishWithException(getString(R.string.error_no_credential_options_given))
-            return
-        }
-
-        val json = Json { ignoreUnknownKeys = true }
-        val requests: DcApiRequests
-
-        try {
-            requests = json.decodeFromString(option.requestJson)
-        } catch (t: Throwable) {
-            Timber.e(t, "Could not handle DC-API GET_CREDENTIAL.")
-            finishWithException(t.localizedMessage)
-            return
-        }
-
-        val firstRequest = requests.requests.firstOrNull()
-        if (firstRequest == null) {
-            Timber.e("Could not handle DC-API GET_CREDENTIAL: No credential request given!")
-            finishWithException(getString(R.string.error_no_credential_request_given))
-            return
-        }
-
-        // Store for later response.
-        lastCredentialRequest = request
-
-        lifecycleScope.launch {
-            try {
-                vm.enqueueDcApiRequest(
-                    selectedIds,
-                    getOrigin(request),
-                    firstRequest.protocol,
-                    firstRequest.data,
-                )
-            } catch (t: Throwable) {
-                if (t is CancellationException) throw t
-
-                Timber.e(t, "Could not handle DC-API GET_CREDENTIAL.")
-                finishWithException(t.localizedMessage)
-            }
-        }
-    }
-
-    private fun getOrigin(request: ProviderGetCredentialRequest?): String {
-        val origin =
-            request?.callingAppInfo?.getOrigin(
-                assets.open("privileged-apps.json").bufferedReader().use { it.readText() },
-            )
-
-        if (!origin.isNullOrBlank()) return origin
-
-        val appSigningInfo =
-            request
-                ?.callingAppInfo
-                ?.signingInfoCompat
-                ?.signingCertificateHistory
-                ?.firstOrNull()
-                ?.toByteArray() ?: return ""
-
-        val md = MessageDigest.getInstance("SHA-256")
-
-        val certHash = Base64.encodeToString(md.digest(appSigningInfo), Base64.NO_WRAP or Base64.NO_PADDING)
-
-        return "android:apk-key-hash:$certHash"
-    }
-
-    private fun finishWithException(message: String? = null) {
-        val intent = Intent()
-        PendingIntentHandler.setGetCredentialException(intent, GetCredentialUnknownException(message))
-
-        setResult(RESULT_OK, intent)
-        finish()
     }
 }
 

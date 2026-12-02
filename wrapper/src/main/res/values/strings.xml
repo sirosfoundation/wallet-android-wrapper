@@ -49,6 +49,10 @@
     <string name="error_no_credential_options_given">No credential options given.</string>
     <string name="error_no_credential_request_given">No credential request given.</string>
     <string name="error_unknown">Unknown error</string>
+    <string name="error_dc_api_interrupted">The credential request was interrupted. Please try again.</string>
+    <string name="error_dc_api_busy">Another credential request is still in progress.</string>
+    <string name="error_dc_api_open_wallet">Could not open the wallet.</string>
+    <string name="error_dc_api_wallet_closed">The wallet was closed before the credential request completed.</string>
 
     <!-- MainViewModel -->
     <string name="error_credentials_from_different_tenants">Requested credentials cannot be from different tenants.</string>

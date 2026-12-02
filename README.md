@@ -6,6 +6,12 @@ wwWallet Android
 An Android native application wrapping `https://demo.wwwallet.org`. It is intended as a research project for the
 Funke and Sprintd competition.
 
+DC-API requests are received by a separate result activity and handled in the existing wallet
+activity, so credential presentation does not create another WebView. Only one request can be
+active at a time. Because the frontend response does not include a request ID, a cancelled request
+that has already reached the wallet blocks subsequent requests until it completes or the wallet is
+closed; this prevents a late response from being returned to the wrong caller.
+
 
 Running
 -------
@@ -409,4 +415,3 @@ Next Steps
 ----------
 
 Thanking you.
-
