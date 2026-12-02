@@ -3,12 +3,9 @@ package org.siros.wwwallet.bridging
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.webkit.ValueCallback
-import android.widget.Toast
 import androidx.core.net.toUri
 import androidx.core.text.parseAsHtml
-import androidx.credentials.CredentialManager
 import org.json.JSONArray
 import org.siros.wwwallet.BuildConfig
 import org.siros.wwwallet.R
@@ -20,8 +17,6 @@ import java.net.URLEncoder
 import kotlin.collections.plusAssign
 
 private const val CUSTOM_BASE_URL = "Custom Base URL"
-
-private const val OPEN_CONFIG = "Open Passkey Preferences"
 
 private const val SHOW_LOGS = "Show Application Logs"
 private const val SEND_FEEDBACK_EMAIL = "Give Feedback via email"
@@ -44,8 +39,6 @@ class DebugMenuHandler(
             .associate { "Use ${it.get(null)}" to { _: JSExecutor -> browseTo("https://${it.get(null)}/") } } +
             mapOf(
                 CUSTOM_BASE_URL to { _ -> updateBaseUrl() },
-                LIST_SEPARATOR * maxSeparatorsCount++ to {},
-                OPEN_CONFIG to { _ -> openPasskeyProviderSettings() },
                 LIST_SEPARATOR * maxSeparatorsCount++ to {},
                 SHOW_LOGS to { js ->
                     js("$JAVASCRIPT_BRIDGE_NAME.__captured_logs__") { logsJson ->
@@ -131,21 +124,6 @@ class DebugMenuHandler(
             }.setNeutralButton("📋") { _, _ ->
                 copyToClipboard(logs.joinToString("\n"))
             }.show()
-    }
-
-    private fun openPasskeyProviderSettings() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            val man = CredentialManager.create(context)
-            val int = man.createSettingsPendingIntent()
-            int.send()
-        } else {
-            Toast
-                .makeText(
-                    context,
-                    "Not available on your OS version. You have ${Build.VERSION.SDK_INT} but it needs to be ${Build.VERSION_CODES.VANILLA_ICE_CREAM}.",
-                    Toast.LENGTH_LONG,
-                ).show()
-        }
     }
 
     private fun githubFeedback(
