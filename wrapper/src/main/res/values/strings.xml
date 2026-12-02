@@ -5,10 +5,6 @@
   \"include\": \"https://id.siros.org/.well-known/assetlinks.json\"
 }]
     </string>
-    <string name="credential_provider_create_android_description">Stored in SIROS ID</string>
-    <string name="credential_provider_standby_message">Please wait …</string>
-    <string name="title_activity_credential_create">Credential Create Activity</string>
-
     <string name="shortcut_open_custom">New Provider Url</string>
     <string name="shortcut_open_custom_from_deeplink">from deeplink</string>
     <string name="shortcut_open_custom_by_user">manually</string>
