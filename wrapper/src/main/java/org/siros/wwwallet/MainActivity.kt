@@ -65,6 +65,8 @@ import org.siros.wwwallet.util.ShakeDetector
 import org.siros.wwwallet.webkit.WalletWebChromeClient
 import org.siros.wwwallet.webkit.WalletWebViewClient
 import timber.log.Timber
+import ui.BackgroundDark
+import ui.BackgroundLight
 import ui.EnterBaseUrlDialog
 import java.lang.ref.WeakReference
 import java.security.MessageDigest
@@ -157,17 +159,19 @@ class MainActivity : ComponentActivity() {
         vm.openedFromShortcut(intent.identifier)
 
         super.onCreate(savedInstanceState)
+        
+        enableEdgeToEdge()
 
         setContent {
             MaterialTheme(
                 if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(),
             ) {
-                enableEdgeToEdge()
-
                 val url by vm.url.collectAsState()
                 val updateBaseUrl by vm.updateBaseUrl.collectAsState()
 
-                Scaffold { paddingValues ->
+                val containerColor = if (isSystemInDarkTheme()) BackgroundDark else BackgroundLight
+
+                Scaffold(containerColor = containerColor) { paddingValues ->
                     Column(
                         modifier =
                             Modifier
