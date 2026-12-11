@@ -50,7 +50,7 @@ private fun HandlingHintType.message(): String? =
 private fun HandlingHintType.icon(): Painter =
     when (this) {
         HandlingHintType.NFC -> painterResource(R.drawable.ic_nfc)
-        HandlingHintType.USB -> painterResource(R.drawable.ic_usb)
+        HandlingHintType.USB -> painterResource(R.drawable.ic_key_and_hand)
     }
 
 @Composable
@@ -107,7 +107,7 @@ fun HandlingHintDialog(
 private fun PreviewHandlingHintDialog() {
     WalletTheme {
         Box(Modifier.fillMaxSize(), Alignment.Center) {
-            HandlingHintDialog(HandlingHintType.NFC) {}
+            HandlingHintDialog(HandlingHintType.USB) {}
         }
     }
 }
