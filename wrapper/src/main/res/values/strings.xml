@@ -94,8 +94,7 @@
     <string name="error_pin_policy_violation">The PIN does not meet this security key\'s PIN requirements.</string>
 
     <!-- HandlingHintDialog -->
-    <string name="handling_dialog_title_nfc">Tap Your Security Key</string>
-    <string name="handling_dialog_message_nfc">Hold the security key against your device\'s NFC reader until it is recognized.</string>
+    <string name="handling_dialog_title_nfc">Connecting…</string>
     <string name="handling_dialog_title_usb">Touch Your Security Key</string>
     <string name="handling_dialog_message_usb">Touch the key where it is blinking to confirm you are present.</string>
 </resources>
