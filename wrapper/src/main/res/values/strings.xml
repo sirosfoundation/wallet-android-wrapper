@@ -68,6 +68,7 @@
     <string name="set_pin_disclaimer_3">• Cannot be reset if forgotten</string>
     <string name="set_pin_create_pin">Create PIN</string>
     <string name="set_pin_dialog_title2">Create Your Security Key PIN</string>
+    <string name="set_pin_dialog_pin_size_hint">Your PIN must be at least 4 characters.</string>
     <string name="set_pin_confirm_hint">Confirm PIN</string>
     <string name="set_pin_confirmation">I understand that I must remember this PIN, as it cannot be recovered.</string>
 
