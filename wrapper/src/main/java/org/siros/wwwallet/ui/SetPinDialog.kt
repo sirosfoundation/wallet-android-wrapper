@@ -1,5 +1,6 @@
 package org.siros.wwwallet.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -125,11 +126,10 @@ fun SetPinDialog(onDismiss: (String?) -> Unit) {
                             )
                         }
 
-                        Icon(
-                            Icons.Rounded.Warning,
+                        Image(
+                            painterResource(R.drawable.ic_warning_grey_bg),
                             null,
-                            Modifier.padding(8.dp),
-                            MaterialTheme.colorScheme.primary,
+                            Modifier.padding(end = 8.dp),
                         )
                     }
 
@@ -177,7 +177,7 @@ fun SetPinDialog(onDismiss: (String?) -> Unit) {
                         stringResource(R.string.set_pin_dialog_pin_size_hint),
                         Modifier.fillMaxWidth().padding(bottom = 16.dp),
                         textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
                     )
 
                     Column(
