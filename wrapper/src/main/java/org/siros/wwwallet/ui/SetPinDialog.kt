@@ -1,5 +1,6 @@
 package org.siros.wwwallet.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -65,7 +66,7 @@ fun SetPinDialog(onDismiss: (String?) -> Unit) {
         ) {
             Column(
                 Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 24.dp),
-                Arrangement.spacedBy(32.dp),
+                Arrangement.spacedBy(16.dp),
                 Alignment.CenterHorizontally,
             ) {
                 if (showStep1) {
@@ -95,26 +96,26 @@ fun SetPinDialog(onDismiss: (String?) -> Unit) {
                         ) {
                             Text(
                                 stringResource(R.string.set_pin_remember),
-                                Modifier.padding(16.dp, 16.dp, 16.dp, 0.dp),
+                                Modifier.padding(16.dp, 16.dp, 16.dp),
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.titleSmall,
                             )
 
                             Text(
                                 stringResource(R.string.set_pin_disclaimer),
-                                Modifier.padding(16.dp, 0.dp, 0.dp, 4.dp),
+                                Modifier.padding(16.dp, bottom = 4.dp),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
 
                             Text(
                                 stringResource(R.string.set_pin_disclaimer_1),
-                                Modifier.padding(16.dp, 0.dp, 0.dp, 0.dp),
+                                Modifier.padding(16.dp, 0.dp),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
 
                             Text(
                                 stringResource(R.string.set_pin_disclaimer_2),
-                                Modifier.padding(16.dp, 0.dp, 0.dp, 0.dp),
+                                Modifier.padding(16.dp, 0.dp),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
 
@@ -125,11 +126,10 @@ fun SetPinDialog(onDismiss: (String?) -> Unit) {
                             )
                         }
 
-                        Icon(
-                            Icons.Rounded.Warning,
+                        Image(
+                            painterResource(R.drawable.ic_warning_grey_bg),
                             null,
-                            Modifier.padding(8.dp),
-                            MaterialTheme.colorScheme.primary,
+                            Modifier.padding(end = 8.dp),
                         )
                     }
 
@@ -171,6 +171,13 @@ fun SetPinDialog(onDismiss: (String?) -> Unit) {
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.titleLarge,
+                    )
+
+                    Text(
+                        stringResource(R.string.set_pin_dialog_pin_size_hint),
+                        Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyMedium,
                     )
 
                     Column(

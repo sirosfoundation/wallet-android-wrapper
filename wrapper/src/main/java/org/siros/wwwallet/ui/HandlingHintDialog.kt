@@ -40,9 +40,9 @@ private fun HandlingHintType.title(): String =
     }
 
 @Composable
-private fun HandlingHintType.message(): String =
+private fun HandlingHintType.message(): String? =
     when (this) {
-        HandlingHintType.NFC -> stringResource(R.string.handling_dialog_message_nfc)
+        HandlingHintType.NFC -> null
         HandlingHintType.USB -> stringResource(R.string.handling_dialog_message_usb)
     }
 
@@ -50,7 +50,7 @@ private fun HandlingHintType.message(): String =
 private fun HandlingHintType.icon(): Painter =
     when (this) {
         HandlingHintType.NFC -> painterResource(R.drawable.ic_nfc)
-        HandlingHintType.USB -> painterResource(R.drawable.ic_usb)
+        HandlingHintType.USB -> painterResource(R.drawable.ic_key_and_hand)
     }
 
 @Composable
@@ -77,12 +77,14 @@ fun HandlingHintDialog(
                     style = MaterialTheme.typography.titleLarge,
                 )
 
-                Text(
-                    type.message(),
-                    Modifier.padding(top = 8.dp),
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                if (type.message() != null) {
+                    Text(
+                        type.message()!!,
+                        Modifier.padding(top = 8.dp),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
 
                 Icon(
                     type.icon(),
