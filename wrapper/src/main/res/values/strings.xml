@@ -5,10 +5,6 @@
   \"include\": \"https://id.siros.org/.well-known/assetlinks.json\"
 }]
     </string>
-    <string name="credential_provider_create_android_description">Stored in SIROS ID</string>
-    <string name="credential_provider_standby_message">Please wait …</string>
-    <string name="title_activity_credential_create">Credential Create Activity</string>
-
     <string name="shortcut_open_custom">New Provider Url</string>
     <string name="shortcut_open_custom_from_deeplink">from deeplink</string>
     <string name="shortcut_open_custom_by_user">manually</string>
@@ -72,6 +68,7 @@
     <string name="set_pin_disclaimer_3">• Cannot be reset if forgotten</string>
     <string name="set_pin_create_pin">Create PIN</string>
     <string name="set_pin_dialog_title2">Create Your Security Key PIN</string>
+    <string name="set_pin_dialog_pin_size_hint">Your PIN must be at least 4 characters.</string>
     <string name="set_pin_confirm_hint">Confirm PIN</string>
     <string name="set_pin_confirmation">I understand that I must remember this PIN, as it cannot be recovered.</string>
 
@@ -97,8 +94,7 @@
     <string name="error_pin_policy_violation">The PIN does not meet this security key\'s PIN requirements.</string>
 
     <!-- HandlingHintDialog -->
-    <string name="handling_dialog_title_nfc">Tap Your Security Key</string>
-    <string name="handling_dialog_message_nfc">Hold the security key against your device\'s NFC reader until it is recognized.</string>
+    <string name="handling_dialog_title_nfc">Connecting…</string>
     <string name="handling_dialog_title_usb">Touch Your Security Key</string>
     <string name="handling_dialog_message_usb">Touch the key where it is blinking to confirm you are present.</string>
 </resources>
