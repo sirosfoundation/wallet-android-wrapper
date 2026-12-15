@@ -7,10 +7,6 @@ import COSE.OneKey
 import android.content.Context
 import android.content.pm.PackageManager
 import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties.DIGEST_SHA256
-import android.security.keystore.KeyProperties.DIGEST_SHA384
-import android.security.keystore.KeyProperties.DIGEST_SHA512
-import android.security.keystore.KeyProperties.KEY_ALGORITHM_EC
 import android.security.keystore.KeyProperties.PURPOSE_SIGN
 import android.security.keystore.KeyProperties.PURPOSE_VERIFY
 import android.util.Base64.NO_PADDING
@@ -35,9 +31,6 @@ import java.security.MessageDigest
 import java.security.NoSuchAlgorithmException
 import java.security.PrivateKey
 import java.security.SecureRandom
-import java.security.Signature
-import java.security.spec.AlgorithmParameterSpec
-import java.security.spec.ECGenParameterSpec
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -89,13 +82,12 @@ class LocalContainer(
         clientDataHash: ByteArray?,
     ): JSONObject {
         val selectedAlgorithm = selectAlgorithm(options)
-        val (algorithmSpec, keyAlgorithm) = getAlgorithmParams(selectedAlgorithm)
 
         val credentialId = ByteArray(32)
         SecureRandom().nextBytes(credentialId)
 
-        val spec = buildKeyGenParameterSpec(credentialId, algorithmSpec)
-        val keyPair = generateKeyPair(keyAlgorithm, spec)
+        val spec = buildKeyGenParameterSpec(credentialId, selectedAlgorithm)
+        val keyPair = generateKeyPair(selectedAlgorithm.keyAlgorithm, spec)
 
         val rpId =
             options.getNested("publicKey.rp.id") as? String
@@ -105,7 +97,7 @@ class LocalContainer(
             createAttestationObject(
                 rpId = rpId,
                 credentialId = credentialId,
-                publicKey = keyPair.toCoseBytes(selectedAlgorithm),
+                publicKey = keyPair.toCoseBytes(selectedAlgorithm.coseId),
                 // TODO: CHECK WITH OPTIONS
                 requireUserVerification = true,
                 // TODO: STORE THIS?
@@ -122,7 +114,7 @@ class LocalContainer(
                 clientDataHash ?: getClientOptions(type = "webauthn.create", challenge = challenge, origin = rpId),
                 attestationObject,
                 authenticatorData,
-                selectedAlgorithm,
+                selectedAlgorithm.coseId,
                 keyPair.public.encoded,
             )
 
@@ -162,39 +154,28 @@ class LocalContainer(
         failureCallback(th)
     }
 
-    private fun selectAlgorithm(options: JSONObject): Int {
+    private fun selectAlgorithm(options: JSONObject): LocalKeyAlgorithm {
         val pubKeyCredParams: List<*> =
             options.getNested("publicKey.pubKeyCredParams") as? List<*> ?: listOf<Any>()
 
-        val selectedAlgorithm =
-            pubKeyCredParams.firstNotNullOfOrNull {
-                val alg = (it as? Map<*, *>)?.get("alg") as? Int
-                if (alg != null && isAlgorithmSupported(alg)) {
-                    alg
-                } else {
-                    null
-                }
-            }
+        val requested = pubKeyCredParams.mapNotNull { (it as? Map<*, *>)?.get("alg") as? Int }
 
-        return selectedAlgorithm
-            ?: throw IllegalArgumentException("No supported algorithm found in pubKeyCredParams")
+        return LocalKeyAlgorithm.select(requested)
     }
 
     private fun buildKeyGenParameterSpec(
         credentialId: ByteArray,
-        algorithmSpec: AlgorithmParameterSpec,
+        algorithm: LocalKeyAlgorithm,
     ): KeyGenParameterSpec =
         KeyGenParameterSpec
             .Builder(
                 "$origin+${credentialId.toHexString()}",
                 PURPOSE_SIGN or PURPOSE_VERIFY,
-            ).setAlgorithmParameterSpec(algorithmSpec)
+            ).setAlgorithmParameterSpec(algorithm.keyGenParameterSpec)
             .setIsStrongBoxBacked(
-                isStrongBoxed,
+                algorithm.useStrongBox(isStrongBoxed),
             ).setDigests(
-                DIGEST_SHA256,
-                DIGEST_SHA384,
-                DIGEST_SHA512,
+                algorithm.digest,
             ).build()
 
     private fun generateKeyPair(
@@ -377,16 +358,6 @@ class LocalContainer(
         return flags.toByte()
     }
 
-    private fun isAlgorithmSupported(alg: Int): Boolean = alg in listOf(-7, -257, -35, -36)
-
-    private fun getAlgorithmParams(alg: Int): Pair<AlgorithmParameterSpec, String> =
-        when (alg) {
-            -7 -> ECGenParameterSpec("secp256r1") to KEY_ALGORITHM_EC
-            -35 -> ECGenParameterSpec("secp384r1") to KEY_ALGORITHM_EC
-            -36 -> ECGenParameterSpec("secp521r1") to KEY_ALGORITHM_EC
-            else -> throw IllegalArgumentException("Unsupported algorithm: $alg")
-        }
-
     fun getAll(
         options: JSONObject,
         maybeClientDataJsonHash: ByteArray? = null,
@@ -519,12 +490,7 @@ class LocalContainer(
             )
 
         val toSign = authenticatorData + clientDataJsonHash
-        val signature =
-            Signature.getInstance("SHA256withECDSA").run {
-                initSign(privateKey)
-                update(toSign)
-                sign()
-            }
+        val signature = LocalKeyAlgorithm.forPublicKey(certificate.publicKey).sign(privateKey, toSign)
 
         val meta = privateKey.readMetaDataStorage(credentialId)
 
