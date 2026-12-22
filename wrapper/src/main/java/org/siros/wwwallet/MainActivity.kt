@@ -69,7 +69,7 @@ import org.siros.wwwallet.facetec.FaceTecManager
 import org.siros.wwwallet.facetec.FaceTecProvider
 import org.siros.wwwallet.json.DcApiRequest
 import org.siros.wwwallet.json.DcApiRequestData
-import org.siros.wwwallet.json.firstDcApiRequest
+import org.siros.wwwallet.json.selectedDcApiRequest
 import org.siros.wwwallet.proximity.ProximityBridge
 import org.siros.wwwallet.util.ShakeDetector
 import org.siros.wwwallet.webkit.WalletWebChromeClient
@@ -302,38 +302,34 @@ class MainActivity : ComponentActivity() {
     private fun handleGetCredential(intent: Intent) {
         val request = PendingIntentHandler.retrieveProviderGetCredentialRequest(intent)
 
-        val selectedIds =
-            request
-                ?.selectedCredentialSet
-                ?.credentials
-                ?.map { it.credentialId }
+        val selected = request?.selectedCredentialSet?.credentials
 
-        if (selectedIds.isNullOrEmpty()) {
+        if (selected.isNullOrEmpty()) {
             Timber.e("Could not handle DC-API GET_CREDENTIAL: No credential ID given!")
             finishWithException()
             return
         }
 
-        val option = request.credentialOptions.firstOrNull { it is GetDigitalCredentialOption } as? GetDigitalCredentialOption
+        val option = request.credentialOptions.filterIsInstance<GetDigitalCredentialOption>().singleOrNull()
 
         if (option == null) {
-            Timber.e("Could not handle DC-API GET_CREDENTIAL: No credential options given!")
+            Timber.e("Expected a single digital credential option.")
             finishWithException()
             return
         }
 
-        val firstRequest: DcApiRequest?
+        val selectedRequest: DcApiRequest?
 
         try {
-            firstRequest = firstDcApiRequest(option.requestJson)
+            selectedRequest = selectedDcApiRequest(option.requestJson, selected)
         } catch (t: Throwable) {
             Timber.e(t, "Could not handle DC-API GET_CREDENTIAL.")
             finishWithException()
             return
         }
 
-        if (firstRequest == null) {
-            Timber.e("Could not handle DC-API GET_CREDENTIAL: No credential request given!")
+        if (selectedRequest == null) {
+            Timber.e("Could not identify the selected DC API request.")
             finishWithException()
             return
         }
@@ -343,12 +339,12 @@ class MainActivity : ComponentActivity() {
                 try {
                     val origin = getOrigin(request)
                     // Keep the URL contract for older wallet bundles only.
-                    val legacyData = legacyJson.decodeFromString<DcApiRequestData>(firstRequest.data)
+                    val legacyData = legacyJson.decodeFromString<DcApiRequestData>(selectedRequest.data)
                     vm.enqueueDcApiRequest(
-                        dcApi.begin(request, origin, firstRequest),
-                        selectedIds,
+                        dcApi.begin(request, origin, selectedRequest),
+                        selected.map { it.credentialId },
                         origin,
-                        firstRequest.protocol,
+                        selectedRequest.protocol,
                         legacyData,
                     )
                 } catch (t: Throwable) {

@@ -1,6 +1,7 @@
 package org.siros.wwwallet.json
 
 import android.net.Uri
+import androidx.credentials.registry.provider.SelectedCredential
 import com.squareup.moshi.JsonReader
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -12,17 +13,24 @@ internal data class DcApiRequest(
     val protocol: String,
 )
 
-// Keep the exact data text for the wallet engine, including any duplicate members it must reject.
-// The wrapper consumes only the outer envelope and still uses the first request.
-internal fun firstDcApiRequest(json: String): DcApiRequest? =
-    JsonReader.of(Buffer().writeUtf8(json)).use { reader ->
-        var first: DcApiRequest? = null
+// Matcher metadata identifies the request, never consent. Legacy pickers can omit the
+// index only if there is exactly one request.
+internal fun selectedDcApiRequest(
+    json: String,
+    selected: List<SelectedCredential>,
+): DcApiRequest? {
+    val indices = selected.map { it.metadata?.let(::requestIndex) }.distinct()
+    if (indices.size != 1) return null
+    val index = indices.single()
+    return JsonReader.of(Buffer().writeUtf8(json)).use { reader ->
+        var result: DcApiRequest? = null
+        var count = 0
         reader.fields { name ->
             if (name == "requests") {
                 reader.beginArray()
                 while (reader.hasNext()) {
-                    val request = reader.request()
-                    if (first == null) first = request
+                    if (count == (index ?: 0)) result = reader.request() else reader.skipValue()
+                    count++
                 }
                 reader.endArray()
             } else {
@@ -30,7 +38,23 @@ internal fun firstDcApiRequest(json: String): DcApiRequest? =
             }
         }
         require(reader.peek() == JsonReader.Token.END_DOCUMENT)
-        first
+        if (index == null && count != 1) null else result
+    }
+}
+
+private fun requestIndex(json: String): Int? =
+    JsonReader.of(Buffer().writeUtf8(json)).use { reader ->
+        var index: Int? = null
+        reader.fields { name ->
+            if (name == "dc_request_index") {
+                require(reader.peek() == JsonReader.Token.NUMBER)
+                index = reader.nextString().toInt()
+            } else {
+                reader.skipValue()
+            }
+        }
+        require(reader.peek() == JsonReader.Token.END_DOCUMENT)
+        index
     }
 
 private fun JsonReader.request(): DcApiRequest {
@@ -40,6 +64,7 @@ private fun JsonReader.request(): DcApiRequest {
         when (name) {
             "data" -> {
                 require(peek() == JsonReader.Token.BEGIN_OBJECT)
+                // Preserve the exact data text, including any duplicate members the wallet must reject.
                 data = nextSource().use { it.readUtf8() }
             }
             "protocol" -> {
