@@ -45,6 +45,7 @@ import androidx.credentials.ExperimentalDigitalCredentialApi
 import androidx.credentials.GetCredentialResponse
 import androidx.credentials.GetDigitalCredentialOption
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.GetCredentialUnknownException
 import androidx.credentials.provider.PendingIntentHandler
 import androidx.credentials.provider.ProviderGetCredentialRequest
@@ -156,7 +157,7 @@ class MainActivity : ComponentActivity() {
                     lifecycleScope.launch {
                         if (enqueueJob !== job) return@launch
                         if (responseJson.isNullOrBlank()) {
-                            finishWithException(error ?: getString(R.string.error_unknown))
+                            finishWithException(if (error == "cancelled") GetCredentialCancellationException() else GetCredentialUnknownException("server_error"))
                             return@launch
                         }
 
@@ -309,7 +310,7 @@ class MainActivity : ComponentActivity() {
 
         if (selectedIds.isNullOrEmpty()) {
             Timber.e("Could not handle DC-API GET_CREDENTIAL: No credential ID given!")
-            finishWithException(getString(R.string.error_no_credential_id_given))
+            finishWithException()
             return
         }
 
@@ -317,7 +318,7 @@ class MainActivity : ComponentActivity() {
 
         if (option == null) {
             Timber.e("Could not handle DC-API GET_CREDENTIAL: No credential options given!")
-            finishWithException(getString(R.string.error_no_credential_options_given))
+            finishWithException()
             return
         }
 
@@ -327,13 +328,13 @@ class MainActivity : ComponentActivity() {
             firstRequest = firstDcApiRequest(option.requestJson)
         } catch (t: Throwable) {
             Timber.e(t, "Could not handle DC-API GET_CREDENTIAL.")
-            finishWithException(t.localizedMessage)
+            finishWithException()
             return
         }
 
         if (firstRequest == null) {
             Timber.e("Could not handle DC-API GET_CREDENTIAL: No credential request given!")
-            finishWithException(getString(R.string.error_no_credential_request_given))
+            finishWithException()
             return
         }
 
@@ -354,7 +355,7 @@ class MainActivity : ComponentActivity() {
                     if (t is CancellationException) throw t
 
                     Timber.e(t, "Could not handle DC-API GET_CREDENTIAL.")
-                    finishWithException(t.localizedMessage)
+                    finishWithException()
                 }
             }
     }
@@ -382,10 +383,9 @@ class MainActivity : ComponentActivity() {
         return "android:apk-key-hash:$certHash"
     }
 
-    private fun finishWithException(message: String? = null) {
+    private fun finishWithException(error: GetCredentialException = GetCredentialUnknownException("invalid_request")) {
         dcApi.clear()
         val intent = Intent()
-        val error = if (message == "cancelled") GetCredentialCancellationException() else GetCredentialUnknownException(message)
         PendingIntentHandler.setGetCredentialException(intent, error)
 
         setResult(RESULT_OK, intent)

@@ -25,6 +25,7 @@ import org.siros.wwwallet.BuildConfig
 import org.siros.wwwallet.MainViewModel
 import org.siros.wwwallet.credentials.Container
 import org.siros.wwwallet.json.DcApiCredential
+import org.siros.wwwallet.json.dcApiLocale
 import org.siros.wwwallet.json.toList
 import org.siros.wwwallet.proximity.ProximityBridge
 import org.siros.wwwallet.storage.Settings
@@ -246,6 +247,9 @@ class WalletJsBridge(
             }
         }
     }
+
+    @JavascriptInterface
+    fun getDcApiLanguage(): String = dcApiLocale.toLanguageTag()
 
     @JavascriptInterface
     fun getDcApiRequest(requestId: String?): String? = requestId?.let(readDcApiRequest)

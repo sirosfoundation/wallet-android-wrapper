@@ -1,5 +1,6 @@
 package org.siros.wwwallet.json
 
+import android.content.res.Resources
 import android.graphics.Bitmap
 import androidx.core.graphics.createBitmap
 import androidx.credentials.registry.digitalcredentials.mdoc.MdocEntry
@@ -20,6 +21,10 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import java.util.Locale
+
+// Credential Manager uses the system language even when the wallet has an app-specific locale.
+internal val dcApiLocale: Locale
+    get() = Resources.getSystem().configuration.locales[0] ?: Locale.ENGLISH
 
 @Serializable
 data class DcApiCredential(
@@ -108,24 +113,17 @@ data class DcApiField(
             value: JsonElement?,
             fallback: String,
         ): VerificationFieldDisplayProperties {
-            val name: String
-            val locale = Locale.getDefault().toLanguageTag()
+            val locale = dcApiLocale
+            val labels = display.orEmpty().mapKeys { it.key.lowercase() }
 
-            name =
-                if (display?.containsKey(locale) == true) {
-                    display[locale]!!
-                } else if (display?.containsKey("en-US") == true) {
-                    display["en-US"]!!
-                } else {
-                    val key = display?.keys?.firstOrNull()
+            fun label(language: String) = labels[language] ?: labels.entries.firstOrNull { it.key.substringBefore('-') == language }?.value
 
-                    if (key == null || display[key] == null) {
-                        fallback
-                    } else {
-                        display[key]!!
-                    }
-                }
-
+            val name =
+                labels[locale.toLanguageTag().lowercase()]
+                    ?: label(locale.language)
+                    ?: label("en")
+                    ?: labels.values.firstOrNull()
+                    ?: fallback
             val valueString = if (value is JsonPrimitive) value.contentOrNull else value?.toString()
 
             return VerificationFieldDisplayProperties(name, valueString)
