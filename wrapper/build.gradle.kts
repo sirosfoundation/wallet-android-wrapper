@@ -192,6 +192,7 @@ dependencies {
     implementation(libs.cbor)
     implementation(libs.cose)
     implementation(libs.kotlinx.serialization)
+    implementation(libs.moshi)
 
     if (includeFaceTec) {
         implementation(libs.facetec.sdk)

@@ -1,20 +1,67 @@
 package org.siros.wwwallet.json
 
 import android.net.Uri
+import com.squareup.moshi.JsonReader
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import okio.Buffer
 
-@Serializable
-data class DcApiRequests(
-    val requests: List<DcApiRequest>,
-)
-
-@Serializable
-data class DcApiRequest(
-    val data: DcApiRequestData,
+internal data class DcApiRequest(
+    val data: String,
     val protocol: String,
 )
+
+// Keep the exact data text for the wallet engine, including any duplicate members it must reject.
+// The wrapper consumes only the outer envelope and still uses the first request.
+internal fun firstDcApiRequest(json: String): DcApiRequest? =
+    JsonReader.of(Buffer().writeUtf8(json)).use { reader ->
+        var first: DcApiRequest? = null
+        reader.fields { name ->
+            if (name == "requests") {
+                reader.beginArray()
+                while (reader.hasNext()) {
+                    val request = reader.request()
+                    if (first == null) first = request
+                }
+                reader.endArray()
+            } else {
+                reader.skipValue()
+            }
+        }
+        require(reader.peek() == JsonReader.Token.END_DOCUMENT)
+        first
+    }
+
+private fun JsonReader.request(): DcApiRequest {
+    var data: String? = null
+    var protocol: String? = null
+    fields { name ->
+        when (name) {
+            "data" -> {
+                require(peek() == JsonReader.Token.BEGIN_OBJECT)
+                data = nextSource().use { it.readUtf8() }
+            }
+            "protocol" -> {
+                require(peek() == JsonReader.Token.STRING)
+                protocol = nextString()
+            }
+            else -> skipValue()
+        }
+    }
+    return DcApiRequest(requireNotNull(data), requireNotNull(protocol))
+}
+
+private inline fun JsonReader.fields(read: (String) -> Unit) {
+    val names = mutableSetOf<String>()
+    beginObject()
+    while (hasNext()) {
+        val name = nextName()
+        require(names.add(name)) { "Duplicate DC API envelope field" }
+        read(name)
+    }
+    endObject()
+}
 
 @Serializable
 data class DcApiRequestData(

@@ -2,7 +2,9 @@ package org.siros.wwwallet.proximity
 
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -21,6 +23,7 @@ import org.siros.sdk.keystore.mdoc.DeviceEngagement
 import org.siros.sdk.keystore.mdoc.NfcHandoverSelect
 import org.siros.sdk.keystore.mdoc.ProximityConsentResult
 import org.siros.sdk.keystore.mdoc.ReaderTrustResult
+import org.siros.sdk.keystore.mdoc.RequestProximityConsent
 import org.siros.wwwallet.bridging.JsCallHost
 import timber.log.Timber
 import java.util.Base64
@@ -62,7 +65,7 @@ class ProximityBridge(
     private var central: BleCentralClient? = null
 
     /**
-     * Bumped by every [start]. A transport torn down by the next [start] can
+     * Bumped by every [stop]. A transport torn down by the next [start] can
      * still have work in flight, and its callbacks would otherwise report the
      * old session's outcome to the page and tear down the new transport.
      * Only touched from [scope], which is the main dispatcher.
@@ -76,11 +79,36 @@ class ProximityBridge(
      * the background and reports through the `step` and `complete`
      * notifications. Callers get `{ mdocUri, mode }`.
      */
-    fun start(paramsJson: String): JsonObject {
+    suspend fun start(
+        paramsJson: String,
+        requestBluetooth: suspend (Mode) -> Boolean,
+    ): JsonObject {
         stop()
-
+        val session = generation
         val mode = parseMode(paramsJson)
-        val session = ++generation
+        check(requestBluetooth(mode)) { "Nearby devices permission was denied" }
+        check(session == generation) { "Proximity request cancelled" }
+        return try {
+            engage(mode, session)
+        } catch (e: Exception) {
+            stop()
+            throw e
+        }
+    }
+
+    private fun engage(
+        mode: Mode,
+        session: Int,
+    ): JsonObject {
+        // A stopped reader can still have work queued on an SDK thread.
+        val credentials: suspend () -> List<StoredCredential> = { active(session) { getCredentials() } }
+        val sign: suspend (Long, List<String>?, ByteArray) -> ByteArray = { id, claims, transcript ->
+            active(session) { signPresentation(id, claims, transcript) }
+        }
+        val consent: RequestProximityConsent = { type, claims, families, trust ->
+            active(session) { requestConsent(type, claims, families, trust) }
+        }
+        val readerTrust: suspend (List<ByteArray>) -> ReaderTrustResult = { chain -> active(session) { evaluateReaderTrust(chain) } }
 
         // Advertise ONLY the role actually started. Offering both and serving
         // one means a reader that picks the other UUID out of the QR
@@ -111,14 +139,14 @@ class ProximityBridge(
                         context = context,
                         engagement = engagement,
                         getHandoverSelectBytes = { ActiveEngagement.handoverSelectBytes },
-                        getCredentials = ::getCredentials,
-                        signPresentation = ::signPresentation,
-                        requestConsent = ::requestConsent,
+                        getCredentials = credentials,
+                        signPresentation = sign,
+                        requestConsent = consent,
                         filterEligible = ::filterEligible,
-                        evaluateReaderTrust = ::evaluateReaderTrust,
+                        evaluateReaderTrust = readerTrust,
                         onStep = { step -> onStep(step, session) },
                         onComplete = { success -> onComplete(success, session) },
-                    ).also { it.start() }
+                    )
 
             Mode.CENTRAL ->
                 central =
@@ -126,15 +154,17 @@ class ProximityBridge(
                         context = context,
                         engagement = engagement,
                         getHandoverSelectBytes = { ActiveEngagement.handoverSelectBytes },
-                        getCredentials = ::getCredentials,
-                        signPresentation = ::signPresentation,
-                        requestConsent = ::requestConsent,
+                        getCredentials = credentials,
+                        signPresentation = sign,
+                        requestConsent = consent,
                         filterEligible = ::filterEligible,
-                        evaluateReaderTrust = ::evaluateReaderTrust,
+                        evaluateReaderTrust = readerTrust,
                         onStep = { step -> onStep(step, session) },
                         onComplete = { success -> onComplete(success, session) },
-                    ).also { it.start() }
+                    )
         }
+        peripheral?.start()
+        central?.start()
 
         Timber.i("Proximity session started in $mode mode.")
         return buildJsonObject {
@@ -145,6 +175,8 @@ class ProximityBridge(
 
     /** Tears down whichever transport is running. Safe to call when none is. */
     fun stop() {
+        generation++
+        calls.invalidateAll("the proximity session ended")
         peripheral?.let {
             runCatching { it.stop() }.onFailure { e -> Timber.w(e, "Stopping the peripheral server failed.") }
         }
@@ -158,6 +190,17 @@ class ProximityBridge(
     }
 
     // ── The page's side of the session ──────────────────────────────────────
+
+    private suspend fun <T> active(
+        session: Int,
+        block: suspend () -> T,
+    ): T =
+        withContext(Dispatchers.Main.immediate) {
+            check(session == generation) { "Proximity request cancelled" }
+            val result = block()
+            check(session == generation) { "Proximity request cancelled" }
+            result
+        }
 
     /**
      * The page returns the credentials it is willing to present. It filters for

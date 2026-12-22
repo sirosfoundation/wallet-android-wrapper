@@ -3,6 +3,7 @@ package org.siros.wwwallet.bridging
 import android.webkit.WebView
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -162,7 +163,8 @@ class JsCallHost(
     }
 
     private fun evaluate(script: String) {
-        scope.launch {
+        // Keep delivery in the same main-thread turn as the session check.
+        scope.launch(Dispatchers.Main.immediate) {
             webView.evaluateJavascript(script) {}
         }
     }

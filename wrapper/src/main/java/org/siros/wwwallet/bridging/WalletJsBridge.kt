@@ -13,6 +13,7 @@ import androidx.credentials.registry.provider.RegistryManager
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -38,7 +39,9 @@ class WalletJsBridge(
     private val clientDeviceCredentialsContainer: Container,
     private val debugMenuHandler: DebugMenuHandler?,
     private val startPhotoIdMatch: () -> Unit,
-    private val finishDcApiRequest: (response: String?, error: String?) -> Unit,
+    private val requestBluetooth: suspend (ProximityBridge.Mode) -> Boolean,
+    private val readDcApiRequest: (String) -> String?,
+    private val finishDcApiRequest: (requestId: String?, response: String?, error: String?) -> Boolean,
 ) {
     companion object {
         const val JAVASCRIPT_BRIDGE_NAME = "nativeWrapper"
@@ -58,6 +61,13 @@ class WalletJsBridge(
      * to the page and left it to run the protocol.
      */
     private val proximity = ProximityBridge(webView.context, calls, scope)
+
+    fun stopProximity() = proximity.stop()
+
+    fun close() {
+        stopProximity()
+        scope.cancel()
+    }
 
     private fun credentialsContainerByOption(mappedOptions: JSONObject): Container =
         try {
@@ -238,21 +248,22 @@ class WalletJsBridge(
     }
 
     @JavascriptInterface
+    fun getDcApiRequest(requestId: String?): String? = requestId?.let(readDcApiRequest)
+
+    @JavascriptInterface
+    fun sendDcApiResponseForRequest(
+        requestId: String?,
+        response: String?,
+        error: String?,
+    ): Boolean = requestId != null && finishDcApiRequest(requestId, response, error)
+
+    // Older wallet bundles do not include a request ID in their reply.
+    @JavascriptInterface
     fun sendDcApiResponse(
         response: String?,
         error: String?,
     ) {
-        if (response.isNullOrBlank()) {
-            Timber.e("Error instead of GET_CREDENTIALS response: %s", error ?: "Unknown error")
-
-            finishDcApiRequest(null, error)
-
-            return
-        }
-
-        Timber.i("Received GET_CREDENTIALS response: $response")
-
-        finishDcApiRequest(response, null)
+        finishDcApiRequest(null, response, error)
     }
 
     @JavascriptInterface
@@ -347,11 +358,11 @@ class WalletJsBridge(
     @Suppress("unused")
     fun proximityStartWrapped(
         promiseUuid: String,
-        params: String,
+        params: String?,
     ) {
         scope.launch {
             try {
-                val engagement = proximity.start(params)
+                val engagement = proximity.start(params ?: "{}", requestBluetooth)
                 resolvePromise(promiseUuid, base64Json(engagement))
             } catch (e: Exception) {
                 Timber.e(e, "Could not start a proximity session.")
@@ -365,14 +376,16 @@ class WalletJsBridge(
     @Suppress("unused")
     fun proximityStopWrapped(
         promiseUuid: String,
-        unusedParameter: String,
+        unusedParameter: String?,
     ) {
         // A @JavascriptInterface method runs on a WebView-internal thread, not
         // the main one, and `stop()` mutates the transport the session is
         // running on. Hand it to the same scope `start` uses so every mutation
         // is serialized onto one dispatcher.
-        scope.launch { proximity.stop() }
-        resolvePromise(promiseUuid, base64Json(JsonPrimitive(true)))
+        scope.launch {
+            stopProximity()
+            resolvePromise(promiseUuid, base64Json(JsonPrimitive(true)))
+        }
     }
 
     // ── replies to calls we made into the page ──────────────────────────────
