@@ -62,12 +62,21 @@ enroll_device() {
     while ((SECONDS < deadline)); do
         sleep 1
         focus=$(_device_focus | grep mCurrentFocus= || true)
+        if [[ $focus == *com.android.settings/*Fingerprint* ]] && _device_adb shell 'dumpsys fingerprint | grep -q "\"id\":0,\"count\":1"'; then
+            echo "Disposable device credential and fingerprint enrolled"
+            _device_adb shell input keyevent KEYCODE_HOME
+            return 0
+        fi
         case $focus in
             *com.android.settings/*password.ConfirmLockPassword*)
                 if [[ $confirmed == no ]]; then
                     _device_confirm setup || return 1
                     confirmed=yes
                 fi ;;
+            *com.android.settings/*FingerprintEnrollmentActivity*)
+                # Newer Play images use the same activity for finding the sensor and enrolling.
+                _device_touch || return 1
+                _device_touch || return 1 ;;
             *com.android.settings/*FingerprintEnrollIntroduction*)
                 # Pixel 7 Settings places More, then I agree, in this footer.
                 _device_adb shell input tap "$((width * 84 / 100))" "$((height * 96 / 100))" || return 1 ;;
