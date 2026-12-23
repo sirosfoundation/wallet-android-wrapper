@@ -84,7 +84,9 @@ async function attach() {
       if(!/^\d+$/.test(pid))return;
       adb('forward','tcp:17242','localabstract:webview_devtools_remote_'+pid);
       const pages=await (await fetch('http://127.0.0.1:17242/json/list',{signal:AbortSignal.timeout(2500)})).json();
-      const p=pages.find(x=>x.type==='page' && x.url.startsWith(wallet+'/'));
+      const matching=pages.filter(x=>x.type==='page' && x.url.startsWith(wallet+'/'));
+      const p=matching.find(x=>new URL(x.url).searchParams.has('request_id')) || matching.find(x=>{try{return JSON.parse(x.description).visible}catch{return false}}) || matching[0];
+      if(p) console.log('Wallet WebViews',matching.length,'callback',new URL(p.url).searchParams.has('request_id'));
       if(!p) return;
       const endpoint=new URL(p.webSocketDebuggerUrl);
       if(!['127.0.0.1','localhost'].includes(endpoint.hostname)||endpoint.port!=='17242')return;
@@ -229,7 +231,7 @@ async function present(scenario,title) {
     await wait(900);
     const state=await evaluate(`({page:location.pathname,lang:document.documentElement.lang,
        request:!!new URL(location.href).searchParams.get('request_id'),
-       auth:!!window.sirosStrongAuthentication,buttons:${visibleButtons}.length})`);
+       visible:document.visibilityState,auth:!!window.sirosStrongAuthentication,buttons:${visibleButtons}.length})`);
     console.log('Wallet after selection',state);
     if(await evaluate(visibleButtons+'.some(b=>b.innerText.trim()==='+JSON.stringify(t.takeOverTabPopup.takeOver)+')')){
       await press(t.takeOverTabPopup.takeOver,'takeover');
