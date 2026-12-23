@@ -13,7 +13,13 @@ for locale in el-GR pt-PT en-US sv-SE fi-FI; do
   if ./gradlew :wrapper:connectedDebugAndroidTest -Pandroid.enableAdditionalTestOutput=true \
       -Pandroid.testInstrumentationRunnerArguments.disposablePlay="${locale%-*}" \
       -Pandroid.testInstrumentationRunnerArguments.class=org.siros.wwwallet.DigitalPickerTest; then
-    cp wrapper/build/outputs/connected_android_test_additional_output/*/*/*/digital-picker.png "$RUNNER_TEMP/dc-picker/$locale.png"
+    for file in wrapper/build/outputs/connected_android_test_additional_output/*/*/*/*.{png,txt}; do
+      test -f "$file" || continue
+      case "$file" in
+        *.png) cp "$file" "$RUNNER_TEMP/dc-picker/$locale-$(basename "$file")" ;;
+        *.txt) echo "$locale $(basename "$file") returned without a picker: $(cat "$file")" ;;
+      esac
+    done
   else
     adb -e logcat -d -s TestRunner:E | tail -25
     failed=1
