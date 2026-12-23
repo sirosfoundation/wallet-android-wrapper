@@ -55,10 +55,31 @@ def act(stage):
                     return
             continue
         if not package or package == TEST:  # BiometricPrompt runs separately.
-            shown = True
+            if package == TEST: shown = True
             continue
         require(package in SYSTEM and WALLET + '/' in phone.stack(), 'Other activity')
         if phone.focus()[0] != package:
+            continue
+        if (stage=='register' and package=='com.google.android.gms' and name.endswith('.identitycredentials.ui.CredentialChooserActivity')
+                and not shown and not saved and phone.shell('wm size').endswith('1080x2400')):
+            # On the empty Pixel 7 image the only registered test passkey destination is the pinned
+            # loopback provider. Waiting for UIAutomator idle here can outlast the system animation.
+            time.sleep(3)
+            if phone.focus() != (package,name) or WALLET + '/' not in phone.stack():
+                continue
+            require(SERVICE == phone.shell('settings get secure credential_service_primary'),'Wrong provider')
+            require(phone.shell("dumpsys account | grep -m1 'Accounts:'").strip() == 'Accounts: 0','Unexpected account')
+            if phone.focus() != (package,name):
+                continue
+            out=Path(os.environ['OUT'])
+            require((out/'current').read_text().strip()=='en/setup','Only during enrollment')
+            with (out/'en/setup'/(str(time.time_ns()//1000000)+'-passkey.png')).open('wb') as stream:
+                subprocess.run(['adb','-s',phone.serial,'exec-out','screencap','-p'],stdout=stream,check=True)
+            if phone.focus() != (package,name):
+                continue
+            phone.shell('input tap 936 2198')
+            shown=True
+            time.sleep(6)
             continue
         nodes = phone.screen(package)
         if not nodes:

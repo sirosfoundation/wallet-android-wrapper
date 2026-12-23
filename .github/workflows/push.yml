@@ -46,7 +46,7 @@ jobs:
           tool: wasm-bindgen-cli@0.2.129
       - if: steps.proof.outputs.cache-hit != 'true'
         run: |
-          rustup target add wasm32-unknown-unknown
+          (cd core/proving && rustup target add wasm32-unknown-unknown)
           sudo apt-get update -qq && sudo apt-get install -y binaryen
           bash evidence/proofs/setup.sh
           GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.https://github.com/.insteadOf GIT_CONFIG_VALUE_0=git@github.com: make -C core npm-prover
