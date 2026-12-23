@@ -328,7 +328,9 @@ async function present(scenario,title,retry=false) {
     await wait(1000);
     assert.ok(connected && page.result && chrome());
     assert.equal(await chromeCheck(tab),result.status);
-    result={...result,website:new URL(page.url).origin,originalDocument:true,foreground:true};
+    const walletClosed=!shell('dumpsys activity activities | grep -E "Hist +#.*org.siros.wwwallet.MainActivity" || true');
+    assert.ok(walletClosed,'Wallet still open after return');
+    result={...result,walletClosed,website:new URL(page.url).origin,originalDocument:true,foreground:true};
     console.log('Original Chrome document visible in foreground',result.status,result.code||'');
   }
   frame('result');
@@ -349,7 +351,7 @@ try {
     'zkp-age-control':'Prove age 13–17','zkp-both-control':'Pseudonym and age 13–17',
     'zkp-age-refused':'Prove 18 or over','zkp-both-refused':'Pseudonym and 18 or over'};
   const names={
-    site:['single','payment','multi','sca'],
+    site:['single'], 'site-payment':['payment'], 'site-multi':['multi'], 'site-sca':['sca'],
     base:['multi','sca','age-claim','payment-multi'],
     proof:['zkp-age','zkp-nym','zkp-both','zkp-age-id','zkp-nym-id','zkp-nym-bank','zkp-nym-payment'],
     teen:['zkp-age-control','zkp-both-control','zkp-age-refused','zkp-both-refused']

@@ -149,13 +149,17 @@ def install_ca(code):
             return
         items = nodes()
         if seen:
-            tap(items, package, "Install anyway")
+            tap(items, package, "Install anyway", "Install", "OK")
+        elif not items:
+            continue
         elif tap(items, package, "CA certificate"):
             seen = True
         elif tap(items, package, "Install a certificate", "Encryption & credentials",
-                 "Encryption and credentials", "More security & privacy"):
+                 "Encryption and credentials"):
             scroll = 0
         else:
+            if scroll < 3 and not seen:
+                log("Settings list", [x.get("text") for x in items if x.get("text") and x.get("resource-id") == "android:id/title"][:12])
             scroll += 1
             if scroll == 5:
                 shell("am start -a com.android.settings.security.SECURITY_ADVANCED_SETTINGS -p com.android.settings")
@@ -185,6 +189,8 @@ def launch():
         if package != CHROME:
             continue
         items = nodes()
+        if "FirstRun" in window:
+            log("Chrome setup controls", [x.get("text") for x in items if x.get("text") and x.get("clickable")=="true"][:6])
         if tap(items, CHROME, "Use without an account", "Continue without an account", "Stay signed out",
                "Continue without signing in", "No thanks", "Not now", "Skip", "Maybe later", "Got it"):
             continue
