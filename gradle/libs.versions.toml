@@ -60,9 +60,6 @@ test-json = { group = "org.json", name = "json", version.ref = "test-json" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxtest" }
 androidx-test-rules = { group = "androidx.test", name = "rules", version.ref = "androidxtest" }
 playservices-identity-credentials = { group = "com.google.android.gms", name = "play-services-identity-credentials", version.ref = "gps-ic" }
-androidx-registry-digitalcredentials-sdjwtvc = { group = "androidx.credentials.registry", name = "registry-digitalcredentials-sdjwtvc", version.ref = "registryDigitalcredentials" }
-androidx-registry-digitalcredentials-mdoc = { group = "androidx.credentials.registry", name = "registry-digitalcredentials-mdoc", version.ref = "registryDigitalcredentials" }
-androidx-registry-digitalcredentials-openid = { group = "androidx.credentials.registry", name = "registry-digitalcredentials-openid", version.ref = "registryDigitalcredentials" }
 androidx-registry-provider = { group = "androidx.credentials.registry", name = "registry-provider", version.ref = "registryDigitalcredentials" }
 androidx-registry-provider-play-services = { group = "androidx.credentials.registry", name = "registry-provider-play-services", version.ref = "registryDigitalcredentials" }
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }

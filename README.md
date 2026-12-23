@@ -28,6 +28,8 @@ The above commands will build and install the Android application (apk) on all c
 Local development
 -----------------
 
+The first build uses Rust (rustup), the Android NDK, Node.js, Make, curl, shasum and zip/unzip to build the pinned wallet-core picker. Gradle stages the SDK, localized wording and matcher together under `wrapper/build`. Set `ANDROID_NDK_HOME` if your NDK is outside the SDK directory.
+
 Download and install [Android Studio](https://developer.android.com/studio), then open this repository as a project. Gradle project sync will start automatically and fail — this is expected, because the build requires several environment variables that are not yet set. You need to configure them in your shell before invoking Gradle. First, you need to make sure that your have a keystore for Android development.
 
 ```shell

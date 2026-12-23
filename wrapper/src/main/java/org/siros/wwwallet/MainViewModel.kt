@@ -115,31 +115,12 @@ class MainViewModel : ViewModel() {
 
     suspend fun enqueueDcApiRequest(
         requestId: String,
+        callbackUrl: String,
         selectedIds: List<String>,
         origin: String,
         protocol: String,
         requestData: DcApiRequestData,
     ) {
-        val allCredentials = Settings.getDcApiCredentials()
-        var callbackUrl: String? = null
-
-        for ((url, credentials) in allCredentials) {
-            val idsOfTenant = credentials.map { it.id }
-
-            // All selected credential IDs need to stem from the same tenant.
-            if (idsOfTenant.containsAll(selectedIds)) {
-                callbackUrl = url
-                break
-            }
-        }
-
-        if (callbackUrl == null) {
-            throw CredentialsFromDifferentTenantsException(
-                activity?.getString(R.string.error_credentials_from_different_tenants)
-                    ?: "Requested credentials cannot be from different tenants.",
-            )
-        }
-
         val url = if (callbackUrl == DCAPI_CREDENTIALS_FALLBACK_URL) walletCallback() else callbackUrl.toUri().buildUpon()
 
         val uri =
@@ -309,7 +290,3 @@ class MainViewModel : ViewModel() {
         const val DCAPI_CREDENTIALS_FALLBACK_URL = "**fallback**"
     }
 }
-
-class CredentialsFromDifferentTenantsException(
-    message: String,
-) : Exception(message)

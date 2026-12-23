@@ -10,19 +10,18 @@ for locale in el-GR pt-PT en-US sv-SE fi-FI; do
   adb -e shell cmd locale set-device-locale "$locale"
   sleep 5
   adb -e shell cmd locale get-device-locale
-  if ./gradlew :wrapper:connectedDebugAndroidTest -Pandroid.enableAdditionalTestOutput=true \
+  if ! ./gradlew :wrapper:connectedDebugAndroidTest -Pandroid.enableAdditionalTestOutput=true \
       -Pandroid.testInstrumentationRunnerArguments.disposablePlay="${locale%-*}" \
       -Pandroid.testInstrumentationRunnerArguments.class=org.siros.wwwallet.DigitalPickerTest; then
-    for file in wrapper/build/outputs/connected_android_test_additional_output/*/*/*/*.{png,txt}; do
-      test -f "$file" || continue
-      case "$file" in
-        *.png) cp "$file" "$RUNNER_TEMP/dc-picker/$locale-$(basename "$file")" ;;
-        *.txt) test -f "${file%.txt}.png" || echo "$locale $(basename "$file") returned without a picker: $(cat "$file")" ;;
-      esac
-    done
-  else
     adb -e logcat -d -s TestRunner:E | tail -25
     failed=1
   fi
+  for file in wrapper/build/outputs/connected_android_test_additional_output/*/*/*/*.{png,txt}; do
+    test -f "$file" || continue
+    case "$file" in
+      *.png) cp "$file" "$RUNNER_TEMP/dc-picker/$locale-$(basename "$file")" ;;
+      *.txt) test -f "${file%.txt}.png" || echo "$locale $(basename "$file") returned without a picker: $(cat "$file")" ;;
+    esac
+  done
 done
 exit "$failed"

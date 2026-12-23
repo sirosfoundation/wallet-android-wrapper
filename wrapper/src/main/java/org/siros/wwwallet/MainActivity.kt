@@ -63,13 +63,12 @@ import kotlinx.serialization.json.Json
 import org.siros.wwwallet.bridging.DebugMenuHandler
 import org.siros.wwwallet.bridging.PendingDcApiRequest
 import org.siros.wwwallet.bridging.WalletJsBridge
+import org.siros.wwwallet.bridging.resolveDcApiSelection
 import org.siros.wwwallet.credentials.AndroidContainer
 import org.siros.wwwallet.credentials.YubicoContainer
 import org.siros.wwwallet.facetec.FaceTecManager
 import org.siros.wwwallet.facetec.FaceTecProvider
-import org.siros.wwwallet.json.DcApiRequest
 import org.siros.wwwallet.json.DcApiRequestData
-import org.siros.wwwallet.json.selectedDcApiRequest
 import org.siros.wwwallet.proximity.ProximityBridge
 import org.siros.wwwallet.util.ShakeDetector
 import org.siros.wwwallet.webkit.WalletWebChromeClient
@@ -302,9 +301,9 @@ class MainActivity : ComponentActivity() {
     private fun handleGetCredential(intent: Intent) {
         val request = PendingIntentHandler.retrieveProviderGetCredentialRequest(intent)
 
-        val selected = request?.selectedCredentialSet?.credentials
+        val selected = request?.selectedCredentialSet
 
-        if (selected.isNullOrEmpty()) {
+        if (selected == null || selected.credentials.isEmpty()) {
             Timber.e("Could not handle DC-API GET_CREDENTIAL: No credential ID given!")
             finishWithException()
             return
@@ -318,31 +317,17 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        val selectedRequest: DcApiRequest?
-
-        try {
-            selectedRequest = selectedDcApiRequest(option.requestJson, selected)
-        } catch (t: Throwable) {
-            Timber.e(t, "Could not handle DC-API GET_CREDENTIAL.")
-            finishWithException()
-            return
-        }
-
-        if (selectedRequest == null) {
-            Timber.e("Could not identify the selected DC API request.")
-            finishWithException()
-            return
-        }
-
         enqueueJob =
             lifecycleScope.launch {
                 try {
                     val origin = getOrigin(request)
+                    val (callback, ids, selectedRequest) = resolveDcApiSelection(option.requestJson, origin, selected)
                     // Keep the URL contract for older wallet bundles only.
                     val legacyData = legacyJson.decodeFromString<DcApiRequestData>(selectedRequest.data)
                     vm.enqueueDcApiRequest(
                         dcApi.begin(request, origin, selectedRequest),
-                        selected.map { it.credentialId },
+                        callback,
+                        ids,
                         origin,
                         selectedRequest.protocol,
                         legacyData,
