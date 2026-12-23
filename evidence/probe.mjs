@@ -86,7 +86,7 @@ async function attach() {
       const pages=await (await fetch('http://127.0.0.1:17242/json/list',{signal:AbortSignal.timeout(2500)})).json();
       const matching=pages.filter(x=>x.type==='page' && x.url.startsWith(wallet+'/'));
       const p=matching.find(x=>new URL(x.url).searchParams.has('request_id')) || matching.find(x=>{try{return JSON.parse(x.description).visible}catch{return false}}) || matching[0];
-      if(p) console.log('Wallet WebViews',matching.length,'callback',new URL(p.url).searchParams.has('request_id'));
+      if(p) console.log('Wallet WebViews',matching.length,'callback',new URL(p.url).searchParams.has('request_id'),'path',new URL(p.url).pathname);
       if(!p) return;
       const endpoint=new URL(p.webSocketDebuggerUrl);
       if(!['127.0.0.1','localhost'].includes(endpoint.hostname)||endpoint.port!=='17242')return;
@@ -129,7 +129,16 @@ const main = () => shell('am start -W -a android.intent.action.VIEW -d '+wallet+
 async function open() {
   main();
   await attach();
-  await waitUntil('signup',()=>evaluate('!!document.querySelector("input[name=name]")'));
+  let handled=false;
+  await waitUntil('signup',async()=>{
+    if(!handled && await evaluate(visibleButtons+'.some(b=>b.innerText.trim()==='+JSON.stringify(t.takeOverTabPopup.takeOver)+')')){
+      handled=true;
+      await press(t.takeOverTabPopup.takeOver,'takeover');
+      await wait(3200);await attach();
+    }
+    return evaluate('!!document.querySelector("input[name=name]")');
+  },35000);
+  await wait(900);
   const info=await evaluate(`({secure:isSecureContext,lang:document.documentElement.lang,
     wallet:typeof nativeWrapper?.getDcApiRequest==='function',auth:typeof window.sirosStrongAuthentication?.postMessage==='function'})`);
   console.log('WebView',info);
@@ -233,6 +242,7 @@ async function present(scenario,title) {
        request:!!new URL(location.href).searchParams.get('request_id'),
        visible:document.visibilityState,auth:!!window.sirosStrongAuthentication,buttons:${visibleButtons}.length})`);
     console.log('Wallet after selection',state);
+    assert.equal(state.visible,'visible');
     if(await evaluate(visibleButtons+'.some(b=>b.innerText.trim()==='+JSON.stringify(t.takeOverTabPopup.takeOver)+')')){
       await press(t.takeOverTabPopup.takeOver,'takeover');
       await wait(3400);
