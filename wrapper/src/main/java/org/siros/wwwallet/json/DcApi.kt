@@ -2,6 +2,7 @@ package org.siros.wwwallet.json
 
 import android.content.res.Resources
 import kotlinx.serialization.Serializable
+import uniffi.engine_adapter_sdk.PickerField
 import uniffi.engine_adapter_sdk.PickerFormat
 import uniffi.engine_adapter_sdk.PickerGroup
 import java.util.Locale
@@ -17,6 +18,7 @@ data class DcApiCredential(
     val display: DcApiDisplay,
     val docType: String? = null,
     val verifiableCredentialType: String? = null,
+    val ancestors: List<String> = emptyList(),
     // Assigned by the wrapper. Older stored entries have only the local wallet ID.
     val reference: String? = null,
 ) {
@@ -28,7 +30,12 @@ data class DcApiCredential(
                 else -> return null
             }
         if (type.isNullOrBlank()) return null
-        return PickerGroup(kind, listOf(type), display.titles.localized(display.title), display.subtitle, icon, listOf(requireNotNull(reference)))
+        val fields =
+            display.claimLabels.mapNotNull { (path, labels) ->
+                labels.localized("").takeIf(String::isNotBlank)?.let { PickerField(path, it) }
+            }
+        val types = if (kind == PickerFormat.SD_JWT) listOf(type) + ancestors else listOf(type)
+        return PickerGroup(kind, types, display.titles.localized(display.title), display.subtitle, icon, listOf(requireNotNull(reference)), fields)
     }
 }
 
@@ -37,6 +44,7 @@ data class DcApiDisplay(
     val title: String,
     val subtitle: String?,
     val titles: Map<String, String>? = null,
+    val claimLabels: Map<String, Map<String, String>> = emptyMap(),
 )
 
 private fun Map<String, String>?.localized(fallback: String): String {

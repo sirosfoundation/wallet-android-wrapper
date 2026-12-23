@@ -31,6 +31,7 @@ import org.junit.runner.RunWith
 import org.siros.wwwallet.bridging.updateDcApiRegistry
 import org.siros.wwwallet.json.DcApiCredential
 import org.siros.wwwallet.storage.Settings
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 
@@ -56,12 +57,13 @@ class DigitalPickerTest {
                     .bufferedReader()
                     .use { it.readText() },
             )
-        val entries = Json { ignoreUnknownKeys = true }.decodeFromString<List<DcApiCredential>>(data.getJSONArray("entries").toString())
+        val entries = Json.decodeFromString<List<DcApiCredential>>(data.getJSONArray("entries").toString())
         val requests = data.getJSONObject("requests")
         val dir = File(checkNotNull(args.getString("additionalTestOutputDir")))
         dir.mkdirs()
         val ui = instrumentation.uiAutomation
-        val owners = setOf("com.android.credentialmanager", "com.google.android.gms", "com.google.android.credentialmanager", "com.android.systemui")
+        ui.setAnimationScale(0f)
+        val owners = setOf("com.android.credentialmanager", "com.google.android.gms", "com.google.android.credentialmanager")
         // Route only to a reserved test host. Stop once the actual wrapper receives
         // the picker selection, before any wallet unlock or credential release.
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
@@ -83,7 +85,7 @@ class DigitalPickerTest {
                 // Play Services can cancel a second sheet while the previous dismissal animates.
                 // Retry a missing capture once, after the other requests have finished.
                 for (name in cases + cases) {
-                    if (File(dir, "$name.png").exists()) continue
+                    if (File(dir, "$name.png").exists() && (language != "en" || name in delivered)) continue
                     val payload =
                         requests
                             .getJSONObject(name)
@@ -104,16 +106,22 @@ class DigitalPickerTest {
                         }
                     try {
                         delay(2_000)
-                        withTimeout(20_000) {
+                        withTimeoutOrNull(20_000) {
                             while (!pending.isCompleted) {
                                 val root = ui.rootInActiveWindow
                                 if (root != null && root.packageName.toString() in owners) {
                                     delay(1_000)
                                     if (!pending.isCompleted && ui.rootInActiveWindow?.windowId == root.windowId) {
+                                        // Skip blank transition frames while Play Services opens the sheet.
                                         val frame = checkNotNull(ui.takeScreenshot())
-                                        File(dir, "$name.png").outputStream().use { frame.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                                        val bytes = ByteArrayOutputStream()
+                                        frame.compress(Bitmap.CompressFormat.PNG, 100, bytes)
+                                        frame.recycle()
+                                        if (bytes.size() < 40_000) continue
+                                        File(dir, "$name.png").writeBytes(bytes.toByteArray())
                                         if (language == "en") {
-                                            val next = root.findAccessibilityNodeInfosByText("Agree and continue").firstOrNull()
+                                            val button = ui.rootInActiveWindow?.findAccessibilityNodeInfosByText("Agree and continue")?.firstOrNull()
+                                            val next = generateSequence(button) { it.parent }.firstOrNull { it.isClickable }
                                             val monitor = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
                                             val clicked = next?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
                                             val wallet = if (clicked) instrumentation.waitForMonitorWithTimeout(monitor, 5_000) as? MainActivity else null
@@ -148,8 +156,13 @@ class DigitalPickerTest {
                     } finally {
                         pending.cancelAndJoin()
                     }
-                    withTimeout(10_000) {
-                        while (ui.rootInActiveWindow?.packageName != context.packageName) delay(250)
+                    withTimeout(15_000) {
+                        while (ui.rootInActiveWindow?.packageName != context.packageName) {
+                            delay(1_000)
+                            if (ui.rootInActiveWindow?.packageName?.toString() in owners) {
+                                ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+                            }
+                        }
                     }
                     delay(800)
                 }

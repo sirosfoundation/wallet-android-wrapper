@@ -4,11 +4,14 @@ set -eu
 test "${GITHUB_ACTIONS:-}" = true
 test "$(adb -e shell getprop ro.hardware | tr -d '\r')" = ranchu
 mkdir -p "$RUNNER_TEMP/dc-picker"
+adb -e shell svc power stayon true
+adb -e shell settings put system screen_off_timeout 1800000
 failed=0
-for locale in el-GR pt-PT en-US sv-SE fi-FI; do
+for locale in en-US el-GR pt-PT sv-SE fi-FI; do
   echo "Testing Credential Manager in $locale"
+  adb -e shell input keyevent KEYCODE_WAKEUP
   adb -e shell cmd locale set-device-locale "$locale"
-  sleep 5
+  sleep 8
   adb -e shell cmd locale get-device-locale
   if ! ./gradlew :wrapper:connectedDebugAndroidTest -Pandroid.enableAdditionalTestOutput=true \
       -Pandroid.testInstrumentationRunnerArguments.disposablePlay="${locale%-*}" \

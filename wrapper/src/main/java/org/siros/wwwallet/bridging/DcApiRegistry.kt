@@ -96,7 +96,7 @@ internal suspend fun updateDcApiRegistry(
     }
 }
 
-// Share only type labels, branding and opaque references. Matching and consent
+// Share only public catalogue labels, branding and opaque references. Matching and consent
 // happen in the unlocked wallet with the original request.
 @OptIn(ExperimentalDigitalCredentialApi::class)
 private suspend fun registerDcApiCredentials(

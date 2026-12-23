@@ -3,13 +3,13 @@
 # bindings, encoder and CredMan WASM together from the same pinned revision.
 set -euo pipefail
 out="$1"
-rev=4424f52daac14d2733664f08f25e85caa9b82503
+rev=a89eeeedd903ab973c3ce57bbf161ac785098c90
 work="$PWD/build/wallet-core/$rev"
 mkdir -p "$work" "$out/kotlin" "$out/assets/siros-picker"
 cd "$work"
 if [[ ! -f .extracted ]]; then
     curl -fsSL --retry 3 "https://codeload.github.com/sirosfoundation/siros-wallet-core/tar.gz/$rev" -o core.tar.gz
-    echo "960e8664024175bc412a2b2da2afec77e224ac7479e7a47e132548a4cbab98cd  core.tar.gz" | shasum -a 256 -c -
+    echo "d508e80a3addd53d33bd2482b5540238629d1f1973ba463f1a879e26268762a2  core.tar.gz" | shasum -a 256 -c -
     tar -xzf core.tar.gz --strip-components=1
     touch .extracted
 fi
