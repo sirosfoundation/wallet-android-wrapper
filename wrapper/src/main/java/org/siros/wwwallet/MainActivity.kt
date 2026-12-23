@@ -60,6 +60,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import org.siros.wwwallet.bridging.DebugMenuHandler
 import org.siros.wwwallet.bridging.PendingDcApiRequest
@@ -89,6 +90,7 @@ class MainActivity : ComponentActivity() {
     // Android can create a separate activity for a result even with singleTask.
     // Keep that result channel, but navigate the single existing wallet WebView.
     private var resultActivity: MainActivity? = null
+    private var pendingReturn: Pair<String, CompletableDeferred<Unit>>? = null
 
     val vm: MainViewModel by viewModels<MainViewModel>()
 
@@ -162,6 +164,7 @@ class MainActivity : ComponentActivity() {
                 },
                 ::requestBluetooth,
                 dcApi::read,
+                { id -> pendingReturn?.takeIf { it.first == id }?.second?.complete(Unit) },
                 { requestId, responseJson, error ->
                     val job = enqueueJob
                     val request = dcApi.take(requestId) ?: return@WalletJsBridge false
@@ -175,6 +178,16 @@ class MainActivity : ComponentActivity() {
                         val response = GetCredentialResponse(DigitalCredential(responseJson))
                         val resultData = Intent()
                         PendingIntentHandler.setGetCredentialResponse(resultData, response, request)
+                        // The SDK saves encrypted history after handing off the response.
+                        // Keep the WebView alive until that one request completes. Older
+                        // bundles without a completion callback must still return.
+                        if (requestId != null) {
+                            val saved = CompletableDeferred<Unit>()
+                            pendingReturn = requestId to saved
+                            withTimeoutOrNull(8_000) { saved.await() }
+                            if (pendingReturn?.second !== saved || enqueueJob !== job) return@launch
+                            pendingReturn = null
+                        }
                         returnCredential(resultData)
                     }
                     true
@@ -195,6 +208,9 @@ class MainActivity : ComponentActivity() {
         bridge
     }
 
+    private val handlingCredential: Boolean
+        get() = resultActivity != null || dcApi.activeId() != null || pendingReturn != null || intent.action == GET_CREDENTIAL
+
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -202,7 +218,7 @@ class MainActivity : ComponentActivity() {
         val owner = wallet.get()?.takeUnless { it.isFinishing || it.isDestroyed }
         if (intent.action == GET_CREDENTIAL && owner != null) {
             val task = getSystemService(ActivityManager::class.java)?.appTasks?.firstOrNull { it.taskInfo?.taskId == owner.taskId }
-            if (task == null || owner.taskId == taskId || owner.resultActivity != null || owner.dcApi.activeId() != null) {
+            if (task == null || owner.taskId == taskId || owner.handlingCredential) {
                 finishWithException(GetCredentialCancellationException())
                 return
             }
@@ -221,7 +237,8 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(
             owner = this,
         ) {
-            if (resultActivity != null) finishWithException(GetCredentialCancellationException()) else vm.onBackPressed()
+            if (pendingReturn != null) return@addCallback
+            if (handlingCredential) finishWithException(GetCredentialCancellationException()) else vm.onBackPressed()
         }
 
         handleIntent(intent)
@@ -310,6 +327,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun cancelRequest() {
+        pendingReturn?.second?.cancel()
+        pendingReturn = null
         resultActivity?.finish()
         resultActivity = null
         authentication.cancel()
@@ -422,7 +441,7 @@ class MainActivity : ComponentActivity() {
         resultActivity = null
         receiver.setResult(RESULT_OK, result)
         receiver.finish()
-        if (receiver !== this) moveTaskToBack(true)
+        if (receiver !== this) finish()
     }
 }
 

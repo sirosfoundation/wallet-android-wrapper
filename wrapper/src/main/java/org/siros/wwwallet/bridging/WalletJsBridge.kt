@@ -33,6 +33,7 @@ class WalletJsBridge(
     private val startPhotoIdMatch: () -> Unit,
     private val requestBluetooth: suspend (ProximityBridge.Mode) -> Boolean,
     private val readDcApiRequest: (String) -> String?,
+    private val onDcApiComplete: (String) -> Unit,
     private val finishDcApiRequest: (requestId: String?, response: String?, error: String?) -> Boolean,
 ) {
     companion object {
@@ -204,6 +205,11 @@ class WalletJsBridge(
         response: String?,
         error: String?,
     ): Boolean = requestId != null && finishDcApiRequest(requestId, response, error)
+
+    @JavascriptInterface
+    fun completeDcApiRequest(requestId: String) {
+        scope.launch { onDcApiComplete(requestId) }
+    }
 
     // Older wallet bundles do not include a request ID in their reply.
     @JavascriptInterface
