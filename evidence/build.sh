@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+[ "$GITHUB_ACTIONS" = true ]
+cd "$GITHUB_WORKSPACE"
+source_dir=wrapper/src/debug
+mkdir -p "$OUT" "$source_dir/res/raw" "$source_dir/res/xml"
+# Trust only this job’s ephemeral TLS certificate for the loopback test app.
+openssl req -x509 -nodes -days 1 -newkey rsa:2048 -subj /CN=localhost -addext "subjectAltName=DNS:localhost" -keyout "$RUNNER_TEMP/web.key" -out "$RUNNER_TEMP/web.pem" 2>/dev/null
+cp "$RUNNER_TEMP/web.pem" "$source_dir/res/raw/local_dev_ca.pem"
+cat > "$source_dir/res/xml/network_security_config.xml" <<'XML'
+<network-security-config>
+  <domain-config>
+    <domain>localhost</domain>
+    <trust-anchors><certificates src="@raw/local_dev_ca"/></trust-anchors>
+  </domain-config>
+</network-security-config>
+XML
+sed -i 's/^extra\["baseDomains"\] = .*/extra["baseDomains"] = listOf("localhost:17443")/' build.gradle.kts
+export WWWALLET_ANDROID_KEY_PASSWORD="$(openssl rand -hex 20)"
+export WWWALLET_ANDROID_STORE_PASSWORD="$WWWALLET_ANDROID_KEY_PASSWORD"
+keytool -genkeypair -keystore "$RUNNER_TEMP/debug.jks" -alias androiddebugkey -storepass:env WWWALLET_ANDROID_STORE_PASSWORD -keypass:env WWWALLET_ANDROID_KEY_PASSWORD -dname CN=AndroidTest -keyalg RSA -validity 2
+export WWWALLET_ANDROID_STORE_B64="$(base64 -w0 "$RUNNER_TEMP/debug.jks")"
+opts=()
+if [[ ${1:-} == true ]]; then opts+=(-x :wrapper:buildPicker); fi
+./gradlew --no-daemon --max-workers=3 -Pandroid.injected.build.abi=x86_64 :wrapper:assembleDebug "${opts[@]}" >"$RUNNER_TEMP/gradle.log" 2>&1 || { tail -55 "$RUNNER_TEMP/gradle.log"; exit 1; }
+find wrapper/build/outputs -name '*.apk'
