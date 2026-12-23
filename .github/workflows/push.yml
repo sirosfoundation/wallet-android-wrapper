@@ -119,14 +119,25 @@ jobs:
           done
           exit 1
       - run: bash evidence/web.sh
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: ${{ vars.ANDROID_TARGET_SDK }}
-          system-image-api-level: '37.2'
-          arch: x86_64
-          target: google_apis_playstore
-          profile: pixel_7
-          script: bash evidence/run.sh
+      - name: Run on a fresh Play Pixel 7
+        timeout-minutes: 18
+        run: |
+          image="system-images;android-37.2;google_apis_playstore;x86_64"
+          sdkmanager --install emulator "$image" --channel=0 > "$RUNNER_TEMP/emulator-install.log"
+          echo no | avdmanager create avd -n test --package "$image" --device pixel_7
+          "$ANDROID_HOME/emulator/emulator" -avd test -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          trap 'adb -e emu kill || true' EXIT
+          timeout 210s adb -e wait-for-device
+          for i in {1..120}; do
+            if [[ $(adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then break; fi
+            sleep 2
+          done
+          sleep 10
+          adb -e shell input keyevent 82
+          for setting in window_animation_scale transition_animation_scale animator_duration_scale; do
+            adb -e shell settings put global "$setting" 0.0
+          done
+          bash evidence/run.sh
       - name: Collect only test screens and outcome
         if: always()
         uses: actions/upload-artifact@v4

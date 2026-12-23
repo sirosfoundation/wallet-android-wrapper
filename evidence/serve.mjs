@@ -25,6 +25,15 @@ export async function serve(handle) {
       name: 'android-test-endpoints',
       configurePreviewServer({ middlewares }) {
         middlewares.use(async (req, res, next) => {
+          if (req.url === '/.well-known/assetlinks.json') {
+            const sha=process.env.SIGNER_DIGEST.toUpperCase().match(/../g).join(':');
+            res.setHeader('Content-Type','application/json');
+            res.setHeader('Cache-Control','no-store');
+            return res.end(JSON.stringify([{
+              relation:['delegate_permission/common.get_login_creds','delegate_permission/common.handle_all_urls'],
+              target:{namespace:'android_app',package_name:process.env.WWWALLET_ANDROID_APPLICATION_ID,sha256_cert_fingerprints:[sha]}
+            },{relation:['delegate_permission/common.get_login_creds'], target:{namespace:'web',site:'https://localhost:17443'}}]));
+          }
           if (!req.url?.startsWith('/test/')) return next();
           res.setHeader('Cache-Control', 'no-store');
           try {

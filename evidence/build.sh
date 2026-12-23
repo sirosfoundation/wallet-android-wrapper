@@ -3,7 +3,12 @@ set -euo pipefail
 [ "$GITHUB_ACTIONS" = true ]
 cd "$GITHUB_WORKSPACE"
 source_dir=wrapper/src/debug
-mkdir -p "$source_dir/java/org/siros/wwwallet"
+mkdir -p "$source_dir/java/org/siros/wwwallet" "$source_dir/res/values"
+cat > "$source_dir/res/values/association.xml" <<'XML'
+<resources>
+  <string name="asset_statements" translatable="false">[{\"include\":\"https://localhost:17443/.well-known/assetlinks.json\"}]</string>
+</resources>
+XML
 cp evidence/AndroidManifest.xml "$source_dir/"
 cp evidence/RequestActivity.kt "$source_dir/java/org/siros/wwwallet/"
 mkdir -p "$OUT" "$source_dir/res/raw" "$source_dir/res/xml"
