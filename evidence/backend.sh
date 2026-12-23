@@ -34,8 +34,7 @@ done
 # Android WebAuthn uses the base64url SHA-256 digest of the installed signing
 # certificate. It changes whenever a runner generates its debug keystore.
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK required}}
-signer=$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -1)
-digest=$("$signer" verify --print-certs "$2" | awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}')
+digest=$(cat "$RUNNER_TEMP/signer.sha256")
 [[ $digest =~ ^[0-9a-fA-F]{64}$ ]] || { echo "APK signer unavailable" >&2; exit 1; }
 apk_hash=$(python3 -c 'import base64,sys; print(base64.urlsafe_b64encode(bytes.fromhex(sys.argv[1])).decode().rstrip("="))' "$digest")
 

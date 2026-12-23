@@ -6,7 +6,7 @@ plugins { id("com.android.application") version "9.5.3" }
 
 val ci = System.getenv("GITHUB_ACTIONS") == "true" &&
     System.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch" &&
-    System.getenv("RUNNER_ENVIRONMENT") == "github-hosted"
+    System.getenv("CI_HOST") == "github-hosted"
 val pin = if (ci) providers.gradleProperty("walletCertificate").get() else ""
 require(!ci || Regex("[a-f0-9]{64}").matches(pin))
 

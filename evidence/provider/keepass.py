@@ -56,7 +56,7 @@ class Phone:
     def __init__(self, wallet_apk):
         require(os.getenv('GITHUB_ACTIONS') == 'true' and
                 os.getenv('GITHUB_EVENT_NAME') == 'workflow_dispatch' and
-                os.getenv('RUNNER_ENVIRONMENT') == 'github-hosted' and
+                os.getenv('CI_HOST') == 'github-hosted' and
                 os.getenv('WWWALLET_ANDROID_APPLICATION_ID') == WALLET,
                 'Only the manually dispatched hosted SIROS test job is supported')
         self.serial = run('adb', '-e', 'get-serialno')

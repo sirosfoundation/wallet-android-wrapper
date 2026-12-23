@@ -7,8 +7,7 @@ adb -e shell svc power stayon true
 adb -e shell settings put system screen_off_timeout 1800000
 apk=wrapper/build/outputs/apk/debug/wrapper-debug.apk
 adb -e install -t -r "$apk"
-signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
-export SIGNER_DIGEST=$("$signer" verify --print-certs "$apk" | awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}')
+export SIGNER_DIGEST=$(cat "$RUNNER_TEMP/signer.sha256")
 bash evidence/backend.sh start "$apk"
 cleanup() {
   touch "$OUT/stop-prompts"

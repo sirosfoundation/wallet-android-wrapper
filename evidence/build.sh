@@ -22,9 +22,13 @@ sed -i 's/^extra\["baseDomains"\] = .*/extra["baseDomains"] = listOf("localhost:
 export WWWALLET_ANDROID_KEY_PASSWORD="$(openssl rand -hex 20)"
 export WWWALLET_ANDROID_STORE_PASSWORD="$WWWALLET_ANDROID_KEY_PASSWORD"
 keytool -genkeypair -keystore "$RUNNER_TEMP/debug.jks" -alias androiddebugkey -storepass:env WWWALLET_ANDROID_STORE_PASSWORD -keypass:env WWWALLET_ANDROID_KEY_PASSWORD -dname CN=AndroidTest -keyalg RSA -validity 2
+keytool -exportcert -alias androiddebugkey -keystore "$RUNNER_TEMP/debug.jks" -storepass:env WWWALLET_ANDROID_STORE_PASSWORD | sha256sum | cut -d' ' -f1 > "$RUNNER_TEMP/signer.sha256"
 export WWWALLET_ANDROID_STORE_B64="$(base64 -w0 "$RUNNER_TEMP/debug.jks")"
 opts=()
 if [[ ${1:-} == true ]]; then opts+=(-x :wrapper:buildPicker); fi
 ./gradlew --no-daemon --max-workers=3 :wrapper:assembleDebug "${opts[@]}" >"$RUNNER_TEMP/gradle.log" 2>&1 || { tail -55 "$RUNNER_TEMP/gradle.log"; exit 1; }
 find wrapper/build -name '*.apk'
 test -s wrapper/build/outputs/apk/debug/wrapper-debug.apk
+signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+"$signer" verify --print-certs wrapper/build/outputs/apk/debug/wrapper-debug.apk > "$RUNNER_TEMP/debug-cert.info"
+grep -Fiq "$(cat "$RUNNER_TEMP/signer.sha256")" "$RUNNER_TEMP/debug-cert.info" || { echo "Debug APK signer mismatch"; exit 1; }

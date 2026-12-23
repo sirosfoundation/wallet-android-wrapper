@@ -143,9 +143,14 @@ async function provision(prepared) {
   if(prepared)await providerStep('register','armed');
   await press(t.loginSignup.signUpWithPasskey,'signup');
   if(prepared)await providerStep(null,'returned');
-  await waitUntil('passkey creation',()=>evaluate(visibleButtons+'.some(b=>b.innerText.trim()==='+JSON.stringify(t.labelSecurityKeyPopup.skip)+')'));
+  await waitUntil('passkey creation',async()=>{
+    if(await evaluate('!!document.querySelector("#continue-prf-loginsignup:enabled")')){
+      await usePasskey('document.getElementById("continue-prf-loginsignup")','unlock-passkey');
+    }
+    return evaluate(visibleButtons+'.some(b=>b.innerText.trim()==='+JSON.stringify(t.labelSecurityKeyPopup.skip)+')');
+  },35000);
   await waitUntil('fresh wallet',()=>evaluate('!!window.provisionExample'));
-  const keys=await evaluate('window.provisionExample.generate(2)');
+  const keys=await evaluate('window.provisionExample.generate(5)');
   const rows=await issue(keys);
   assert.equal(await evaluate('window.provisionExample.store('+JSON.stringify(rows)+')'),rows.length);
   await press(t.labelSecurityKeyPopup.skip,'passkey-created');
@@ -158,6 +163,45 @@ async function provision(prepared) {
   frame('issued');
   connected=true;
   report({status:'provisioned'});
+}
+async function usePasskey(button,name) {
+  frame(name);
+  await providerStep('authenticate','armed');
+  await evaluate(button+'.click()');
+  await providerStep(null,'returned');
+  await wait(850);
+}
+async function respond(scenario) {
+  const strong = ['sca','payment','payment-multi','zkp-nym-payment'].includes(scenario);
+  const known = 'document.querySelector("#login-cached-user-0-loginsignup:enabled,#continue-login-state:enabled")';
+  const label=t.presentCredentialsFlow.overview.share;
+  const consent=visibleButtons+'.find(b=>!b.disabled && b.innerText.trim()==='+JSON.stringify(label)+')';
+  const confirm=visibleButtons+'.find(b=>!b.disabled && b.innerText.trim().startsWith("Confirm"))';
+  for(let n=0;n<4&&!result;n++){
+    const action = await waitUntil('wallet consent',async()=>{
+      if(result)return 'result';
+      return evaluate('('+known+')?"login":('+consent+')?"share":('+confirm+')?"confirm":false').catch(()=>false);
+    });
+    if(action==='result')break;
+    if(action==='login'){
+      await usePasskey(known,'unlock');
+      await wait(1100);await attach();continue;
+    }
+    if(!strong) {
+      assert.equal(action,'share');
+      await usePasskey(consent,'disclosure');
+    } else {
+      assert.equal(action,'confirm');
+      const body=await evaluate('document.body.innerText');
+      if(scenario==='sca') assert.ok(body.includes('Update postal address'));
+      else assert.ok(body.includes('Example Merchant B.V.') && body.includes('129.95'));
+      if(scenario==='payment-multi')assert.ok(body.includes('Erika'));
+      frame('transaction');
+      await evaluate(confirm+'.click()');
+    }
+    break;
+  }
+  await waitUntil('signed response',()=>result,60000);
 }
 async function present(scenario,title) {
   start(scenario);
@@ -192,15 +236,7 @@ async function present(scenario,title) {
       report({status:'registration-incomplete',state});
       return false;
     }
-    const label=t.presentCredentialsFlow.overview.share;
-    const consent=visibleButtons+'.find(b=>!b.disabled && b.innerText.trim()==='+JSON.stringify(label)+')';
-    const action=await waitUntil('consent',async()=>result||await evaluate('!!'+consent));
-    if(!result && action===true) {
-      await providerStep('authenticate','armed');
-      await evaluate(consent+'.click()');
-      await providerStep(null,'returned');
-    }
-    await waitUntil('signed response',()=>result,50000);
+    await respond(scenario);
   }
   await wait(900);
   frame('result');
@@ -223,8 +259,16 @@ try {
     await evaluate('window.nativeWrapper.updateAllCredentials('+JSON.stringify(JSON.stringify([entries[0]]))+',"https://localhost:17443/cb")');
     await wait(4000);
   }
-  if(!await present('single','Identity check')) throw Error('No verified identity presentation');
-  if(!await present('multi','Identity and bank account'))throw Error('No verified combined presentation');
+  if(!connected) {
+    await present('single','Identity check');
+    throw Error('No verified identity presentation');
+  }
+  const scenarios = {single:'Identity check',payment:'Payment',multi:'Identity and bank account',
+    'payment-multi':'Payment and identity',sca:'Address change','age-claim':'Age check'};
+  for(const [name,title] of Object.entries(scenarios)) {
+    if(!await present(name,title)) process.exitCode=1;
+    active=null;await wait(1700);
+  }
 } catch(e) {
   console.log('Stopped',stage,e.name,e.message.slice(0,100),focus().slice(-110));
   if(!existsSync(dir+'/outcome.json')) {frame('stop');report({status:'incomplete'});}

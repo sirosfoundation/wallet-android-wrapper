@@ -6,7 +6,7 @@ _device_adb() { adb -s "$_device_serial" "$@"; }
 
 _device_target() {
     [[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_EVENT_NAME:-} == workflow_dispatch &&
-       ${RUNNER_ENVIRONMENT:-} == github-hosted ]] || return 1
+       ${CI_HOST:-} == github-hosted ]] || return 1
     local serial
     serial=$(adb -e get-serialno) || return 1
     [[ $serial =~ ^emulator-[0-9]+$ && $serial == "${_device_serial:-$serial}" ]] || return 1

@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # Build only for the existing disposable Android evidence workflow.
 set -euo pipefail
-[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_EVENT_NAME:-} == workflow_dispatch && ${RUNNER_ENVIRONMENT:-} == github-hosted ]]
+[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_EVENT_NAME:-} == workflow_dispatch && ${CI_HOST:-} == github-hosted ]]
 dir=$(cd "$(dirname "$0")" && pwd)
-signer=$(find "${ANDROID_HOME:?}/build-tools" -type f -name apksigner | sort -V | tail -1)
-pin=$("$signer" verify --print-certs "${1:?debug wallet APK}" | awk '/^Signer #1 certificate SHA-256 digest:/ {print tolower($NF)}')
-[[ $pin =~ ^[0-9a-f]{64}$ ]]
+pin=$(cat "$RUNNER_TEMP/signer.sha256")
+[[ $pin =~ ^[0-9a-f]{64}$ ]] || { echo "Missing public debug signer hash" >&2; exit 1; }
 "${GITHUB_WORKSPACE:?}/gradlew" --no-daemon --max-workers=3 -p "$dir" -PwalletCertificate="$pin" assembleDebug
 find "$dir/build/outputs/apk/debug" -name '*.apk'

@@ -45,6 +45,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
+      CORE: ${{ github.workspace }}/core
       FRONTEND: ${{ github.workspace }}/frontend
       PICKER_JSON: ${{ github.workspace }}/wrapper/src/androidTest/assets/picker.json
       WWWALLET_ANDROID_APPLICATION_ID: org.siros.wwwallet.debug
@@ -66,7 +67,11 @@ jobs:
           log-accepted-android-sdk-licenses: false
           cmdline-tools-version: ${{ vars.ANDROID_CMDLINE_TOOLS }}
           packages: 'platform-tools platforms;android-${{ vars.ANDROID_TARGET_SDK }} build-tools;${{ vars.ANDROID_BUILD_TOOLS }}'
-      - run: echo "OUT=$RUNNER_TEMP/dc" >> "$GITHUB_ENV"
+      - name: Confirm the hosted test environment
+        run: |
+          test "${{ runner.environment }}" = github-hosted
+          echo "CI_HOST=${{ runner.environment }}" >> "$GITHUB_ENV"
+          echo "OUT=$RUNNER_TEMP/dc" >> "$GITHUB_ENV"
       - name: Enable the hosted Android emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -96,6 +101,12 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
+      - uses: actions/checkout@v6
+        with:
+          path: core
+          repository: sirosfoundation/siros-wallet-core
+          ref: 197b6fd118bb7eadc048a6f23be146d6ecc3f961
+          persist-credentials: false
       - name: Assemble the test provider for this emulator and signer only
         run: bash evidence/authenticator/build.sh wrapper/build/outputs/apk/debug/wrapper-debug.apk
       - name: Download matching SDK
