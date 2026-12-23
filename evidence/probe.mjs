@@ -1,3 +1,5 @@
+import { startSite } from './site-test/site.mjs';
+import { chromeClick, chromeCheck } from './chrome-test/tab.mjs';
 import { once } from 'node:events';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -11,6 +13,8 @@ const { OUT, SIGNER_DIGEST, FRONTEND, PICKER_JSON, WWWALLET_ANDROID_APPLICATION_
 assert.equal(pkg, 'org.siros.wwwallet.debug');
 assert.match(SIGNER_DIGEST, /^[a-f0-9]{64}$/i);
 const origin = 'android:apk-key-hash:' + Buffer.from(SIGNER_DIGEST, 'hex').toString('base64').slice(0,43);
+const site = process.env.SUITE?.startsWith('site') ? await startSite() : null;
+const chrome = ()=>focus().includes('u0 com.android.chrome/');
 const wallet = 'https://localhost:17443';
 const readJSON = file => JSON.parse(readFileSync(file, 'utf8'));
 const t = readJSON(FRONTEND + '/src/locales/en.json');
@@ -44,7 +48,7 @@ function report(outcome) {
 }
 function frame(label) {
   const f = focus();
-  if (!f.includes(pkg+'/') && !/u0 (com\.(google\.)?android\.credentialmanager|com\.google\.android\.gms)\//.test(f)) return;
+  if (!(site && f.includes('u0 com.android.chrome/')) && !f.includes(pkg+'/') && !/u0 (com\.(google\.)?android\.credentialmanager|com\.google\.android\.gms)\//.test(f)) return;
   const png = adb('exec-out','screencap','-p');
   if (png.length > 20000) writeFileSync(dir+'/'+Date.now()+'-'+label+'.png',png);
   console.log('Screen',label, f.slice(-130));
@@ -254,11 +258,22 @@ async function respond(scenario) {
 }
 async function present(scenario,title,retry=false) {
   start(scenario+(retry?'-retry':''));
-  active={...await createRequest(scenario,origin),title};
+  active=site?null:{...await createRequest(scenario,origin),title};
   ready=false;result=null;picked=false;
   assert.ok(connected && on('Main'));
   await waitUntil('the credential list',()=>evaluate('!!document.querySelector("[id^=credential-grid-],[id^=credential-slide-]")'));
   frame('ready');
+  let page,tab,watch;
+  if(site){
+    page=await site.open(scenario,title);
+    execFileSync('bash',['evidence/chrome-test/chrome.sh','open',page.url]);
+    await waitUntil('secure verifier',()=>page.ready && chrome(),40000);
+    await wait(1200);
+    frame('request');
+    assert.ok(page.digital);
+    tab=await chromeClick(page.url);
+    watch=setInterval(()=>{if(page.result) {result=page.result;clearInterval(watch);}},100);
+  } else {
   shell('am start -f 0x10008000 -n '+pkg+'/org.siros.wwwallet.RequestActivity');
   await waitUntil('the test requester',()=>ready && on('Request'));
   await wait(2350);
@@ -266,8 +281,16 @@ async function present(scenario,title,retry=false) {
   const [w,h]=shell('wm size').match(/(\d+)x(\d+)/).slice(1).map(Number);
   assert.equal(w,1080);assert.equal(h,2400);
   shell('input tap 540 1200');
+  }
   const picker=()=>/u0 (com\.(google\.)?android\.credentialmanager|com\.google\.android\.gms)\//.test(focus());
-  await waitUntil('Android picker',()=>result||picker());
+  if(site){
+    await wait(2500);
+    if(!result && chrome()) {
+      frame('browser');
+      execFileSync('python3',['evidence/chrome-test/chrome.py','confirm'],{timeout:20000});
+    }
+  }
+  await waitUntil('Android picker',()=>result||picker(),40000);
   if(!result) {
     await wait(4700);
     if(!result) {
@@ -299,6 +322,15 @@ async function present(scenario,title,retry=false) {
     await respond(scenario);
   }
   await wait(900);
+  if(site){
+    clearInterval(watch);
+    await waitUntil('original visible Chrome verifier',()=>page.shown && chrome(),24000);
+    await wait(1000);
+    assert.ok(connected && page.result && chrome());
+    assert.equal(await chromeCheck(tab),result.status);
+    result={...result,website:new URL(page.url).origin,originalDocument:true,foreground:true};
+    console.log('Original Chrome document visible in foreground',result.status,result.code||'');
+  }
   frame('result');
   report(result);
   return !!result.verified || result.error==='access_denied' && scenario.endsWith('-refused');
@@ -317,6 +349,7 @@ try {
     'zkp-age-control':'Prove age 13–17','zkp-both-control':'Pseudonym and age 13–17',
     'zkp-age-refused':'Prove 18 or over','zkp-both-refused':'Pseudonym and 18 or over'};
   const names={
+    site:['single','payment','multi','sca'],
     base:['multi','sca','age-claim','payment-multi'],
     proof:['zkp-age','zkp-nym','zkp-both','zkp-age-id','zkp-nym-id','zkp-nym-bank','zkp-nym-payment'],
     teen:['zkp-age-control','zkp-both-control','zkp-age-refused','zkp-both-refused']
@@ -324,7 +357,7 @@ try {
   async function returnHome(){
     active=null;await wait(1700);
     if(!on('Main')) {
-      shell('input keyevent KEYCODE_BACK');
+      if(!site)shell('input keyevent KEYCODE_BACK');
       await wait(1800);
     }
     if(!on('Main'))shell('am start -n '+pkg+'/org.siros.wwwallet.MainActivity');
@@ -346,5 +379,5 @@ try {
   if(!existsSync(dir+'/outcome.json')) {frame('stop');report({status:'incomplete'});}
   process.exitCode=1;
 } finally {
-  ws?.close();provider.stdin.end('quit\n');provider.kill();await server.close();
+  ws?.close();provider.stdin.end('quit\n');provider.kill();await server.close();await site?.close();
 }

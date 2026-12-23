@@ -24,7 +24,7 @@ export async function issueProof({ kid, publicKey }, teen = false) {
 }
 
 export async function verifyProof({ auth, origin, enc, vpToken, id }) {
-  assert.match(origin, /^android:apk-key-hash:[A-Za-z0-9+/_-]{43}$/);
+  if (origin !== 'https://localhost:17444') assert.match(origin, /^android:apk-key-hash:[A-Za-z0-9+/_-]{43}$/);
   assert.deepEqual(auth.expected_origins, [origin]);
   assert.equal(auth.response_mode, 'dc_api.jwt');
   assert.ok(enc.alg === 'ECDH-ES' && !('d' in enc));

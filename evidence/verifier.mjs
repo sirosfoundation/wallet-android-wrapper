@@ -74,7 +74,7 @@ async function verifySD(query, token, auth, origin) {
 }
 
 export async function createRequest(scenario, origin) {
-  assert.match(origin, /^android:apk-key-hash:[A-Za-z0-9+/_-]{43}$/);
+  if (origin !== 'https://localhost:17444') assert.match(origin, /^android:apk-key-hash:[A-Za-z0-9+/_-]{43}$/);
   const denied = scenario === 'zkp-age-refused' || scenario === 'zkp-both-refused';
   const sample = structuredClone(requests[denied ? scenario.replace(/-refused$/, '') : scenario]);
   assert.ok(sample, 'Unknown picker scenario');

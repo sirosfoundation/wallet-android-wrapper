@@ -26,6 +26,11 @@ cleanup() {
 trap cleanup EXIT
 source evidence/device.sh
 if enroll_device; then
+  if [[ ${SUITE:-} == site* ]]; then
+    bash evidence/site-tls.sh
+    source evidence/chrome-test/chrome.sh
+    chrome_setup <<<"$_device_lock"
+  fi
   drive_prompts &
 else
   echo 'Device enrollment incomplete. Recording only the locked-wallet handoff.'
