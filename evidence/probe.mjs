@@ -233,7 +233,7 @@ async function present(scenario,title) {
   const picker=()=>/u0 (com\.(google\.)?android\.credentialmanager|com\.google\.android\.gms)\//.test(focus());
   await waitUntil('Android picker',()=>result||picker());
   if(!result) {
-    await wait(1800);
+    await wait(4700);
     assert.ok(picker());frame('picker');
     assert.ok(picker());shell('input tap 860 2220');
     await waitUntil('wallet callback',()=>result||on('Main'));

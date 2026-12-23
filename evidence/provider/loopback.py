@@ -34,10 +34,20 @@ def act(stage):
     respond(stage,'armed')
     end = time.monotonic() + 85
     shown = False
+    seen = set()
     saved = set()
     while time.monotonic() < end:
         time.sleep(.45)
         package, name = phone.focus()
+        if (package, name) not in seen:
+            print("Provider window",package,name, file=sys.stderr,flush=True)
+            seen.add((package, name))
+            if package in SYSTEM and WALLET + '/' in phone.stack():
+                import os, subprocess
+                base=Path(os.environ['OUT'])
+                if (base/'current').read_text().strip()=='en/setup':
+                    with (base/'en/setup'/(str(time.time_ns()//1000000)+'-provider.png')).open('wb') as stream:
+                        subprocess.run(['adb','-s',phone.serial,'exec-out','screencap','-p'],stdout=stream,check=True)
         if package == WALLET:
             if shown:
                 time.sleep(.7)
@@ -52,12 +62,14 @@ def act(stage):
             continue
         nodes = phone.screen(package)
         if not nodes:
+            print('No provider UI nodes',file=sys.stderr,flush=True)
             continue
         text = words(nodes)
         entry = by_text(nodes, 'SIROS loopback test|SIROS CI passkey')
         if not entry and 'SIROS loopback test' not in text and 'SIROS CI passkey' not in text:
             continue
         button = by_text(nodes,UI)
+        print("Provider choice",len(nodes),bool(button),bool(entry),file=sys.stderr,flush=True)
         target = button or entry
         if target and phone.focus()[0] == package:
             key = (name, target['bounds'])
