@@ -156,9 +156,14 @@ async function provision(prepared) {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Erika');
     input.dispatchEvent(new Event('input',{bubbles:true}));
   }`);
-  if(prepared)await providerStep('register','armed');
-  await press(t.loginSignup.signUpWithPasskey,'signup');
-  if(prepared)await providerStep(null,'returned');
+  for(let n=0;n<3;n++) {
+    await providerStep('register','armed');
+    await press(t.loginSignup.signUpWithPasskey,'signup');
+    await providerStep(null,'returned');
+    await wait(3400);
+    if(!await evaluate(visibleButtons+'.some(b=>!b.disabled && b.innerText.trim()==='+JSON.stringify(t.loginSignup.signUpWithPasskey)+')'))break;
+    console.log('Retrying after unsuccessful Android registration');
+  }
   await waitUntil('passkey creation',async()=>{
     if(await evaluate('!!document.querySelector("#continue-prf-loginsignup:enabled")')){
       await usePasskey('document.getElementById("continue-prf-loginsignup")','unlock-passkey');
@@ -176,6 +181,12 @@ async function provision(prepared) {
   await attach();
   await waitUntil('wallet after signup',()=>evaluate('!window.provisionExample && location.pathname==="/" && document.body.innerText.trim().length>20'));
   await wait(2500);
+  if(await evaluate('!!document.querySelector("#credential-view-select")')) {
+    await evaluate('document.querySelector("#credential-view-select").click()');
+    await wait(500);
+    await evaluate('document.querySelector("#credential-view-option-list")?.click()');
+    await wait(1500);
+  }
   frame('issued');
   connected=true;
   report({status:'provisioned'});
@@ -224,6 +235,7 @@ async function present(scenario,title) {
   active={...await createRequest(scenario,origin),title};
   ready=false;result=null;
   assert.ok(connected && on('Main'));
+  await waitUntil('the credential list',()=>evaluate('!!document.querySelector("[id^=credential-grid-],[id^=credential-slide-]")'));
   frame('ready');
   shell('am start -f 0x10008000 -n '+pkg+'/org.siros.wwwallet.RequestActivity');
   await waitUntil('the test requester',()=>ready && on('Request'));

@@ -23,7 +23,8 @@ def prepare():
     require(all(re.fullmatch(r'[\w.]+/[\w.]+', x) for x in services), 'Unknown profile')
     phone.shell('settings put secure credential_service ' + ':'.join(services + [SERVICE]))
     phone.shell('settings put secure credential_service_primary ' + SERVICE)
-    time.sleep(2)
+    phone.shell('cmd package compile -m speed -f ' + TEST,timeout=60)
+    time.sleep(4)
     require(SERVICE in phone.shell('settings get secure credential_service'), 'Provider not enabled')
     phone.shell('input keyevent KEYCODE_HOME')
 
@@ -60,27 +61,8 @@ def act(stage):
         require(package in SYSTEM and WALLET + '/' in phone.stack(), 'Other activity')
         if phone.focus()[0] != package:
             continue
-        if (stage=='register' and package=='com.google.android.gms' and name.endswith('.identitycredentials.ui.CredentialChooserActivity')
-                and not shown and not saved and phone.shell('wm size').endswith('1080x2400')):
-            # On the empty Pixel 7 image the only registered test passkey destination is the pinned
-            # loopback provider. Waiting for UIAutomator idle here can outlast the system animation.
-            time.sleep(3)
-            if phone.focus() != (package,name) or WALLET + '/' not in phone.stack():
-                continue
-            require(SERVICE == phone.shell('settings get secure credential_service_primary'),'Wrong provider')
-            require(phone.shell("dumpsys account | grep -m1 'Accounts:'").strip() == 'Accounts: 0','Unexpected account')
-            if phone.focus() != (package,name):
-                continue
-            out=Path(os.environ['OUT'])
-            require((out/'current').read_text().strip()=='en/setup','Only during enrollment')
-            with (out/'en/setup'/(str(time.time_ns()//1000000)+'-passkey.png')).open('wb') as stream:
-                subprocess.run(['adb','-s',phone.serial,'exec-out','screencap','-p'],stdout=stream,check=True)
-            if phone.focus() != (package,name):
-                continue
-            phone.shell('input tap 936 2198')
-            shown=True
-            time.sleep(6)
-            continue
+        if not saved: time.sleep(2.4)
+        if phone.focus() != (package,name): continue
         nodes = phone.screen(package)
         if not nodes:
             print('No provider UI nodes',file=sys.stderr,flush=True)
@@ -88,6 +70,9 @@ def act(stage):
         text = words(nodes)
         entry = by_text(nodes, 'SIROS loopback test|SIROS CI passkey')
         if not entry and 'SIROS loopback test' not in text and 'SIROS CI passkey' not in text:
+            if stage=='register' and 'another device' in text.lower() and phone.focus() == (package,name):
+                phone.shell('input keyevent KEYCODE_BACK')
+                return
             continue
         button = by_text(nodes,UI)
         print("Provider choice",len(nodes),bool(button),bool(entry),file=sys.stderr,flush=True)

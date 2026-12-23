@@ -49,6 +49,7 @@ jobs:
           (cd core/proving && rustup target add wasm32-unknown-unknown)
           sudo apt-get update -qq && sudo apt-get install -y binaryen
           bash evidence/proofs/setup.sh
+          (cd core/proving && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.https://github.com/.insteadOf GIT_CONFIG_VALUE_0=git@github.com: cargo fetch --locked)
           GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.https://github.com/.insteadOf GIT_CONFIG_VALUE_0=git@github.com: make -C core npm-prover
           mkdir -p staged
           cp -R core/target/zkp-v2/bundled staged/
