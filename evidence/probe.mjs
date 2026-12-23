@@ -223,7 +223,9 @@ async function present(scenario,title) {
   start(scenario);
   active={...await createRequest(scenario,origin),title};
   ready=false;result=null;
-  shell('am start -W -f 0x10008000 -n '+pkg+'/org.siros.wwwallet.RequestActivity');
+  assert.ok(connected && on('Main'));
+  frame('ready');
+  shell('am start -f 0x10008000 -n '+pkg+'/org.siros.wwwallet.RequestActivity');
   await waitUntil('the test requester',()=>ready && on('Request'));
   await wait(800);
   frame('request');
@@ -239,9 +241,13 @@ async function present(scenario,title) {
     await waitUntil('wallet callback',()=>result||on('Main'));
   }
   if(!result) {
-    await wait(1300);
+    await wait(4400);
     await attach();
-    await waitUntil('loaded wallet',()=>evaluate('document.body.innerText.trim().length>15'));
+    await waitUntil('loaded wallet',async()=>{
+      if(result)return true;
+      try {return await evaluate('!!document.body && document.readyState!=="loading" && document.body.innerText.trim().length>15');}
+      catch{await wait(800);await attach();return false;}
+    },53000);
     await wait(900);
     const state=await evaluate(`({page:location.pathname,lang:document.documentElement.lang,
        request:!!new URL(location.href).searchParams.get('request_id'),
@@ -253,11 +259,7 @@ async function present(scenario,title) {
       throw Error('Android displayed the browser handoff after selection');
     }
     console.log('Wallet activities',shell('dumpsys activity activities | grep -E "Hist +#.*org.siros.wwwallet.MainActivity" | wc -l'));
-    frame(connected?'wallet':'locked-wallet');
-    if(!connected) {
-      report({status:'registration-incomplete',state});
-      return false;
-    }
+    frame('wallet');
     await respond(scenario);
   }
   await wait(900);
@@ -267,29 +269,23 @@ async function present(scenario,title) {
 }
 try {
   start('setup');
-  let prepared=false;
-  if(!process.env.DIAGNOSTIC)try {await providerStep('prepare','ready'); prepared=true;} catch(e) {console.log(e.message)}
-  try {if(process.env.DIAGNOSTIC){await open();throw Error('Enrollment incomplete')}await provision(prepared)}
-  catch(e) {
-    console.log('Enrollment did not finish:',e.message.slice(0,90),focus().slice(-110));
-    frame('setup-stop');report({status:'setup-incomplete'});
-    // Diagnostic only. Verify Android can open a locked wallet after the picker.
-    // These are public discovery entries without keys. Never classify as a presentation.
-    if(!on('Main')) {shell('input keyevent KEYCODE_BACK');await wait(1500);}
-    if(!on('Main')) main();
-    await wait(1200);await attach();
-    await evaluate('window.nativeWrapper.updateAllCredentials('+JSON.stringify(JSON.stringify([entries[0]]))+',"https://localhost:17443/cb")');
-    await wait(4000);
-  }
-  if(!connected) {
-    await present('single','Identity check');
-    throw Error('No verified identity presentation');
-  }
+  assert.ok(!process.env.DIAGNOSTIC);
+  await providerStep('prepare','ready');
+  await provision(true);
+  assert.ok(connected);
   const scenarios = {single:'Identity check',payment:'Payment',multi:'Identity and bank account',
     'payment-multi':'Payment and identity',sca:'Address change','age-claim':'Age check'};
   for(const [name,title] of Object.entries(scenarios)) {
     if(!await present(name,title)) process.exitCode=1;
     active=null;await wait(1700);
+    if(!on('Main')) {
+      shell('input keyevent KEYCODE_BACK');
+      await wait(1800);
+    }
+    if(!on('Main'))shell('am start -n '+pkg+'/org.siros.wwwallet.MainActivity');
+    await waitUntil('the signed-in wallet',()=>on('Main'));
+    await wait(3000);await attach();
+    await waitUntil('the populated wallet',()=>evaluate('document.body?.innerText.includes("Credentials") && !document.querySelector("input[name=name]")'));
   }
 } catch(e) {
   console.log('Stopped',stage,e.name,e.message.slice(0,100),focus().slice(-110));
