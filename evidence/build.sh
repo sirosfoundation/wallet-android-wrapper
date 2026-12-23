@@ -25,5 +25,6 @@ keytool -genkeypair -keystore "$RUNNER_TEMP/debug.jks" -alias androiddebugkey -s
 export WWWALLET_ANDROID_STORE_B64="$(base64 -w0 "$RUNNER_TEMP/debug.jks")"
 opts=()
 if [[ ${1:-} == true ]]; then opts+=(-x :wrapper:buildPicker); fi
-./gradlew --no-daemon --max-workers=3 -Pandroid.injected.build.abi=x86_64 :wrapper:assembleDebug "${opts[@]}" >"$RUNNER_TEMP/gradle.log" 2>&1 || { tail -55 "$RUNNER_TEMP/gradle.log"; exit 1; }
-find wrapper/build/outputs -name '*.apk'
+./gradlew --no-daemon --max-workers=3 :wrapper:assembleDebug "${opts[@]}" >"$RUNNER_TEMP/gradle.log" 2>&1 || { tail -55 "$RUNNER_TEMP/gradle.log"; exit 1; }
+find wrapper/build -name '*.apk'
+test -s wrapper/build/outputs/apk/debug/wrapper-debug.apk
