@@ -18,6 +18,7 @@ bash evidence/backend.sh start "$apk"
 cleanup() {
   touch "$OUT/stop-prompts"
   adb -e logcat -d -s LoopbackPasskey:I | cut -c1-155 | tail -60 || true
+  adb -e logcat -d | grep -Ei 'CredentialChooser|Confirm:|CredentialProvider|android.credentials|CredentialManager|CredentialSelector' | grep -Ei 'fail|error|exception|cancel|result' | grep -Eo '(android[.a-zA-Z]+[.]|[a-zA-Z]+)(Exception|Error)|[a-zA-Z]+[rR]esult[a-zA-Z]*|resultCode[= ]+[-0-9]+|[a-zA-Z]*[cC]ancel[a-zA-Z]*|[a-zA-Z]+[fF]ail[a-zA-Z]*' |sort|uniq -c|head -25 || true
   adb -e logcat -d -s DcApiRegistry:I | grep -oE 'DC API registration (succeeded|failed)' | tail -8 || true
   adb -e shell 'dumpsys -t 5 window displays | grep -E "mCurrentFocus=|mFocusedApp="' | cut -c1-120 || true
   bash evidence/backend.sh stop

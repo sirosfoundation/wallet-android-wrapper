@@ -76,7 +76,7 @@ internal fun Context.verifyCaller(caller: CallingAppInfo, clientDataHash: ByteAr
 class Provider : CredentialProviderService() {
     private fun entry(action: String) = PendingIntent.getActivity(
         this, SecureRandom().nextInt(), Intent(this, Confirm::class.java).setAction(action),
-        PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_ONE_SHOT,
+        PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
     // Android may withhold the package at query time. No account data or key access at this stage.

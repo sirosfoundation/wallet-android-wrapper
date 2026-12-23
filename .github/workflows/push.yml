@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: sirosfoundation/wallet-frontend
-          ref: ad4843a57dff7f5d1c4332afad2b1fce5eb1e138
+          ref: 36f39dab64a5aedbe150612e5242e6f2249e80ef
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:

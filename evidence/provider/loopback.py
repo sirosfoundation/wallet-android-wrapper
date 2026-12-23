@@ -85,6 +85,7 @@ def act(stage):
                 saved.add(key)
             phone.click(package,target)
             shown = True
+            time.sleep(6)
     raise RuntimeError('No confirmed provider return')
 
 
