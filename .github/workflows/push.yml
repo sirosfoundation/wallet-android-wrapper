@@ -166,9 +166,25 @@ jobs:
             sleep 10
           done
           exit 1
+      - name: Load the prover and verifier from the same core revision
+        uses: actions/download-artifact@v5
+        with:
+          name: proof-tools
+          run-id: 51457743115
+          github-token: ${{ github.token }}
+      - run: |
+          out=evidence/proofs/.build
+          mkdir -p "$out/proving/target/release/examples" frontend/public/wallet-prover
+          tar -xf proof.tar -C "$out"
+          mv "$out/bundled" "frontend/public/wallet-prover/$(cat frontend/.siros-wallet-core-rev)"
+          mv "$out/android_verifier" "$out/proving/target/release/examples/"
+          cp -R core/proving/artifacts "$out/proving/"
+          python3 -m pip install --quiet --target "$out/python" cryptography==46.0.5 cbor2==6.1.2
+
+
       - run: bash evidence/web.sh
       - uses: reactivecircus/android-emulator-runner@v2
-        timeout-minutes: 18
+        timeout-minutes: 32
         with:
           api-level: ${{ vars.ANDROID_TARGET_SDK }}
           system-image-api-level: '37.2'

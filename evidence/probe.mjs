@@ -156,12 +156,16 @@ async function provision(prepared) {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Erika');
     input.dispatchEvent(new Event('input',{bubbles:true}));
   }`);
-  for(let n=0;n<3;n++) {
+  for(let n=0;n<4;n++) {
     await providerStep('register','armed');
     await press(t.loginSignup.signUpWithPasskey,'signup');
     await providerStep(null,'returned');
-    await wait(3400);
-    if(!await evaluate(visibleButtons+'.some(b=>!b.disabled && b.innerText.trim()==='+JSON.stringify(t.loginSignup.signUpWithPasskey)+')'))break;
+    await wait(6000);
+    if(await evaluate('!!document.querySelector("#continue-prf-loginsignup:enabled") || '+visibleButtons+'.some(b=>b.innerText.trim()==='+JSON.stringify(t.labelSecurityKeyPopup.skip)+')'))break;
+    const cancel=visibleButtons+'.find(b=>!b.disabled && b.innerText.trim()==='+JSON.stringify(t.common.cancel)+')';
+    if(on('Main') && await evaluate('!!'+cancel))await evaluate(cancel+'.click()');
+    await wait(1800);
+    if(!await evaluate('!!document.querySelector("input[name=name]")'))break;
     console.log('Retrying after unsuccessful Android registration');
   }
   await waitUntil('passkey creation',async()=>{
@@ -171,7 +175,7 @@ async function provision(prepared) {
     return evaluate(visibleButtons+'.some(b=>b.innerText.trim()==='+JSON.stringify(t.labelSecurityKeyPopup.skip)+')');
   },35000);
   await waitUntil('fresh wallet',()=>evaluate('!!window.provisionExample'));
-  const keys=await evaluate('window.provisionExample.generate(5)');
+  const keys=await evaluate('window.provisionExample.generate(6)');
   const rows=await issue(keys);
   assert.equal(await evaluate('window.provisionExample.store('+JSON.stringify(rows)+')'),rows.length);
   await press(t.labelSecurityKeyPopup.skip,'passkey-created');
@@ -286,7 +290,10 @@ try {
   await provision(true);
   assert.ok(connected);
   const scenarios = {single:'Identity check',payment:'Payment',multi:'Identity and bank account',
-    'payment-multi':'Payment and identity',sca:'Address change','age-claim':'Age check'};
+    'payment-multi':'Payment and identity',sca:'Address change','age-claim':'Age check',
+    'zkp-nym':'Pseudonym','zkp-age':'Prove 18 or over','zkp-both':'Pseudonym and 18 or over',
+    'zkp-age-id':'Age and identity','zkp-nym-id':'Pseudonym and identity',
+    'zkp-nym-bank':'Pseudonym and account','zkp-nym-payment':'Pseudonym and payment'};
   for(const [name,title] of Object.entries(scenarios)) {
     if(!await present(name,title)) process.exitCode=1;
     active=null;await wait(1700);

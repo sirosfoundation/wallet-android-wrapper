@@ -50,7 +50,7 @@ def act(stage):
                     with (base/'en/setup'/(str(time.time_ns()//1000000)+'-provider.png')).open('wb') as stream:
                         subprocess.run(['adb','-s',phone.serial,'exec-out','screencap','-p'],stdout=stream,check=True)
         if package == WALLET:
-            if shown:
+            if shown or any(package in SYSTEM for package,_ in seen):
                 time.sleep(.7)
                 if phone.focus()[0] == WALLET:
                     return
@@ -92,6 +92,7 @@ def act(stage):
             phone.click(package,target)
             shown = True
             time.sleep(6)
+    if stage=='register' and phone.focus()[0]==WALLET: return
     raise RuntimeError('No confirmed provider return')
 
 
