@@ -201,7 +201,7 @@ class MainActivity : ComponentActivity() {
 
         val owner = wallet.get()?.takeUnless { it.isFinishing || it.isDestroyed }
         if (intent.action == GET_CREDENTIAL && owner != null) {
-            val task = getSystemService(ActivityManager::class.java)?.appTasks?.firstOrNull { it.taskInfo.taskId == owner.taskId }
+            val task = getSystemService(ActivityManager::class.java)?.appTasks?.firstOrNull { it.taskInfo?.taskId == owner.taskId }
             if (task == null || owner.taskId == taskId || owner.resultActivity != null || owner.dcApi.activeId() != null) {
                 finishWithException(GetCredentialCancellationException())
                 return
