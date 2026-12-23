@@ -12,6 +12,9 @@ export SIGNER_DIGEST=$("$signer" verify --print-certs "$apk" | awk '/^Signer #1 
 bash evidence/backend.sh start "$apk"
 cleanup() {
   touch "$OUT/stop-prompts"
+  adb -e logcat -d -s LoopbackPasskey:I | cut -c1-155 | tail -60 || true
+  adb -e logcat -d -s DcApiRegistry:I | grep -oE 'DC API registration (succeeded|failed)' | tail -8 || true
+  adb -e shell 'dumpsys -t 5 window displays | grep -E "mCurrentFocus=|mFocusedApp="' | cut -c1-120 || true
   bash evidence/backend.sh stop
 }
 trap cleanup EXIT

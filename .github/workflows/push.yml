@@ -96,6 +96,8 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
+      - name: Assemble the test provider for this emulator and signer only
+        run: bash evidence/authenticator/build.sh wrapper/build/outputs/apk/debug/wrapper-debug.apk
       - name: Download matching SDK
         env:
           GH_TOKEN: ${{ github.token }}

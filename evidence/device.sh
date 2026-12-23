@@ -95,13 +95,15 @@ drive_prompts() {
         [[ $current =~ ^[a-zA-Z-]+/[a-zA-Z0-9_-]+$ ]] || continue
         focus=$(_device_focus || true)
         [[ $focus == *'u0 BiometricPrompt}'* &&
-           ( $focus == *'/org.siros.wwwallet.MainActivity '* || $focus == *' org.siros.wwwallet/.MainActivity '* ) ]] || continue
+           ( $focus == *'/org.siros.wwwallet.MainActivity '* || $focus == *' org.siros.wwwallet/.MainActivity '* ||
+             $focus == *' org.siros.test.authenticator/.Confirm '* ) ]] || continue
         session=$(_device_adb shell 'dumpsys -t 5 biometric | grep CurrentSession:' || true)
         [[ $session =~ requestId:\ ([0-9]+) ]] || continue
         request=${BASH_REMATCH[1]}
         [[ $request != "$last" ]] || continue
         case $session in
-            *'State: 9,'*'CredentialRequested: true'*) kind=screen-lock ;;
+            *'State: 9,'*'CredentialRequested: true'*) kind=screen-lock
+                [[ $focus == *org.siros.wwwallet* ]] || continue ;;
             *'State: 3,'*'BiometricRequested: true'*) kind=biometric ;;
             *) continue ;;
         esac
@@ -113,6 +115,7 @@ drive_prompts() {
         # FLAG_SECURE can produce a black frame. Preserve Android's output as-is.
         _device_adb exec-out screencap -p >"$dir/$stamp-android-$kind.png" || return 1
         printf '%s %s prompt observed\n' "$stamp" "$kind" >>"$dir/android-prompts.log"
+        echo "Android $kind prompt observed in $current"
         last=$request
         if [[ $kind == screen-lock ]]; then
             _device_confirm wallet || return 1

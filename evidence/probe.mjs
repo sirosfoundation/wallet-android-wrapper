@@ -112,7 +112,7 @@ async function press(label,screen) {
   await wait(420);frame(screen);
   await evaluate(control+'.click()');
 }
-const provider=spawn('python3',['evidence/provider/keepass.py',process.argv[2]],{stdio:['pipe','pipe','inherit']});
+const provider=spawn('python3',['evidence/provider/loopback.py',process.argv[2]],{stdio:['pipe','pipe','inherit']});
 const answers=createInterface({input:provider.stdout})[Symbol.asyncIterator]();
 provider.stdin.on('error',()=>{});
 async function providerStep(step,expected) {

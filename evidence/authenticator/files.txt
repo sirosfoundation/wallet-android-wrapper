@@ -1,0 +1,12 @@
+.gitignore
+files.txt
+README.md
+build.gradle.kts
+build.sh
+settings.gradle.kts
+gradle.properties
+src/main/AndroidManifest.xml
+src/main/res/xml/provider.xml
+src/main/java/org/siros/test/authenticator/Provider.kt
+src/main/java/org/siros/test/authenticator/Passkey.kt
+src/main/java/org/siros/test/authenticator/Confirm.kt
