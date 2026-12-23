@@ -3,6 +3,9 @@ set -euo pipefail
 [ "$GITHUB_ACTIONS" = true ]
 cd "$GITHUB_WORKSPACE"
 source_dir=wrapper/src/debug
+mkdir -p "$source_dir/java/org/siros/wwwallet"
+cp evidence/AndroidManifest.xml "$source_dir/"
+cp evidence/RequestActivity.kt "$source_dir/java/org/siros/wwwallet/"
 mkdir -p "$OUT" "$source_dir/res/raw" "$source_dir/res/xml"
 # Trust only this job’s ephemeral TLS certificate for the loopback test app.
 openssl req -x509 -nodes -days 1 -newkey rsa:2048 -subj /CN=localhost -addext "subjectAltName=DNS:localhost" -keyout "$RUNNER_TEMP/web.key" -out "$RUNNER_TEMP/web.pem" 2>/dev/null
