@@ -75,7 +75,8 @@ enroll_device() {
                 fi ;;
             *com.android.settings/*FingerprintEnrollmentActivity*)
                 # Newer Play images use the same activity for finding the sensor and enrolling.
-                if (( intro < 2 )); then
+                if (( intro < 4 )); then
+                    sleep 1
                     # Pixel Imprint puts More and I agree on the same enrollment activity.
                     _device_adb shell input tap "$((width * 84 / 100))" "$((height * 94 / 100))" || return 1
                     intro=$((intro + 1))
