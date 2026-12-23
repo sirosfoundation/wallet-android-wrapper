@@ -77,7 +77,7 @@ class Phone:
 
     def installed(self, package, sha):
         paths = self.shell('pm path ' + package).splitlines()
-        require(len(paths) == 1 and re.fullmatch(r'package:/data/app/[\w~+/=-]+/base.apk', paths[0]),
+        require(len(paths) == 1 and re.fullmatch(r'package:/data/app/(?:~~[\w+=-]+/)?[\w.+=-]+/base\.apk', paths[0]),
                 'Expected a single installed test APK')
         require(self.shell('sha256sum ' + paths[0][8:]).split()[0] == sha, 'Installed APK changed')
 

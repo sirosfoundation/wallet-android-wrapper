@@ -50,7 +50,7 @@ enroll_device() {
     _device_target || { echo "Expected a single disposable Android 17 Play emulator in manual CI" >&2; return 1; }
     _device_adb shell 'dumpsys lock_settings | grep -m1 CredentialType:' | grep -q 'CredentialType: NONE' ||
         { echo "Expected a fresh emulator with no device credential" >&2; return 1; }
-    local size width height focus confirmed=no deadline=$((SECONDS + 120))
+    local size width height focus intro=0 confirmed=no deadline=$((SECONDS + 120))
     size=$(_device_adb shell wm size | tr -d '\r' | awk '/size:/ {s=$NF} END {print s}')
     [[ $size =~ ^([0-9]+)x([0-9]+)$ ]] || return 1
     width=${BASH_REMATCH[1]} height=${BASH_REMATCH[2]}
@@ -62,7 +62,7 @@ enroll_device() {
     while ((SECONDS < deadline)); do
         sleep 1
         focus=$(_device_focus | grep mCurrentFocus= || true)
-        if [[ $focus == *com.android.settings/*Fingerprint* ]] && _device_adb shell 'dumpsys fingerprint | grep -q "\"id\":0,\"count\":1"'; then
+        if [[ $confirmed == yes ]] && _device_adb shell 'dumpsys fingerprint | grep -q "\"id\":0,\"count\":1"'; then
             echo "Disposable device credential and fingerprint enrolled"
             _device_adb shell input keyevent KEYCODE_HOME
             return 0
@@ -75,8 +75,14 @@ enroll_device() {
                 fi ;;
             *com.android.settings/*FingerprintEnrollmentActivity*)
                 # Newer Play images use the same activity for finding the sensor and enrolling.
-                _device_touch || return 1
-                _device_touch || return 1 ;;
+                if (( intro < 2 )); then
+                    # Pixel Imprint puts More and I agree on the same enrollment activity.
+                    _device_adb shell input tap "$((width * 84 / 100))" "$((height * 94 / 100))" || return 1
+                    intro=$((intro + 1))
+                else
+                    _device_touch || return 1
+                    _device_touch || return 1
+                fi ;;
             *com.android.settings/*FingerprintEnrollIntroduction*)
                 # Pixel 7 Settings places More, then I agree, in this footer.
                 _device_adb shell input tap "$((width * 84 / 100))" "$((height * 96 / 100))" || return 1 ;;
@@ -105,7 +111,7 @@ drive_prompts() {
         focus=$(_device_focus || true)
         [[ $focus == *'u0 BiometricPrompt}'* &&
            ( $focus == *'/org.siros.wwwallet.MainActivity '* || $focus == *' org.siros.wwwallet/.MainActivity '* ||
-             $focus == *' org.siros.test.authenticator/.Confirm '* ) ]] || continue
+             $focus == *' org.siros.test.authenticator/.Confirm '* || $focus == *'/org.siros.test.authenticator.Confirm '* ) ]] || continue
         session=$(_device_adb shell 'dumpsys -t 5 biometric | grep CurrentSession:' || true)
         [[ $session =~ requestId:\ ([0-9]+) ]] || continue
         request=${BASH_REMATCH[1]}

@@ -231,6 +231,11 @@ async function present(scenario,title) {
        request:!!new URL(location.href).searchParams.get('request_id'),
        auth:!!window.sirosStrongAuthentication,buttons:${visibleButtons}.length})`);
     console.log('Wallet after selection',state);
+    if(await evaluate(visibleButtons+'.some(b=>b.innerText.trim()==='+JSON.stringify(t.takeOverTabPopup.takeOver)+')')){
+      await press(t.takeOverTabPopup.takeOver,'takeover');
+      await wait(3400);
+      await attach();
+    }
     frame(connected?'wallet':'locked-wallet');
     if(!connected) {
       report({status:'registration-incomplete',state});
