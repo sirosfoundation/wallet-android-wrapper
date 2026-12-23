@@ -129,16 +129,14 @@ const main = () => shell('am start -W -a android.intent.action.VIEW -d '+wallet+
 async function open() {
   main();
   await attach();
-  let handled=false;
   await waitUntil('signup',async()=>{
-    if(!handled && await evaluate(visibleButtons+'.some(b=>b.innerText.trim()==='+JSON.stringify(t.takeOverTabPopup.takeOver)+')')){
-      handled=true;
-      await press(t.takeOverTabPopup.takeOver,'takeover');
-      await wait(3200);await attach();
+    if(await evaluate(visibleButtons+'.some(b=>b.innerText.trim()==='+JSON.stringify(t.takeOverTabPopup.takeOver)+')')){
+      frame('unexpected-takeover');
+      throw Error('Android displayed the browser handoff on signup');
     }
     return evaluate('!!document.querySelector("input[name=name]")');
   },35000);
-  await wait(900);
+  await wait(1100);
   const info=await evaluate(`({secure:isSecureContext,lang:document.documentElement.lang,
     wallet:typeof nativeWrapper?.getDcApiRequest==='function',auth:typeof window.sirosStrongAuthentication?.postMessage==='function'})`);
   console.log('WebView',info);
@@ -244,10 +242,10 @@ async function present(scenario,title) {
     console.log('Wallet after selection',state);
     assert.equal(state.visible,'visible');
     if(await evaluate(visibleButtons+'.some(b=>b.innerText.trim()==='+JSON.stringify(t.takeOverTabPopup.takeOver)+')')){
-      await press(t.takeOverTabPopup.takeOver,'takeover');
-      await wait(3400);
-      await attach();
+      frame('unexpected-takeover');
+      throw Error('Android displayed the browser handoff after selection');
     }
+    console.log('Wallet activities',shell('dumpsys activity activities | grep -E "Hist +#.*org.siros.wwwallet.MainActivity" | wc -l'));
     frame(connected?'wallet':'locked-wallet');
     if(!connected) {
       report({status:'registration-incomplete',state});
