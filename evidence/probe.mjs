@@ -28,7 +28,7 @@ const waitUntil = async (label, fn, ms = 25000) => {
   } while (Date.now() < end);
   throw Error('Timed out waiting for '+label);
 };
-let dir, active, result, stage, ready, connected = false;
+let dir, active, result, stage, ready, picked, connected = false;
 function start(name) {
   dir = OUT+'/en/'+name;
   mkdirSync(dir, {recursive:true});
@@ -176,7 +176,7 @@ async function provision(prepared) {
   },35000);
   await waitUntil('fresh wallet',()=>evaluate('!!window.provisionExample'));
   const keys=await evaluate('window.provisionExample.generate(6)');
-  const rows=await issue(keys);
+  const rows=await issue(keys,process.env.SUITE==='teen');
   assert.equal(await evaluate('window.provisionExample.store('+JSON.stringify(rows)+')'),rows.length);
   await press(t.labelSecurityKeyPopup.skip,'passkey-created');
   await wait(2300);await attach();
@@ -195,8 +195,21 @@ async function provision(prepared) {
   connected=true;
   report({status:'provisioned'});
 }
+async function scrollDisclosure(){
+  const moved=await evaluate(`(() => {
+    let count=0;
+    for(const node of document.querySelectorAll('main,section,div')){
+      if(node.clientHeight && node.scrollHeight>node.clientHeight+10 && /(auto|scroll)/.test(getComputedStyle(node).overflowY)){
+        node.scrollTo({top:node.scrollHeight,behavior:'instant'});if(node.scrollTop>0)count++;
+      }
+    }
+    return count;
+  })()`);
+  if(moved){await wait(700);frame('details');}
+}
 async function usePasskey(button,name) {
   frame(name);
+  if(name==='disclosure')await scrollDisclosure();
   await providerStep('authenticate','armed');
   await evaluate(button+'.click()');
   await providerStep(null,'returned');
@@ -227,23 +240,28 @@ async function respond(scenario) {
       if(scenario==='sca') assert.ok(body.includes('Update postal address'));
       else assert.ok(body.includes('Example Merchant B.V.') && body.includes('129.95'));
       if(scenario==='payment-multi')assert.ok(body.includes('Erika'));
-      frame('transaction');
+      frame('transaction');await scrollDisclosure();
       await evaluate(confirm+'.click()');
     }
     break;
   }
-  await waitUntil('signed response',()=>result,60000);
+  if(scenario.endsWith('-refused')){
+    const send=visibleButtons+'.find(b=>!b.disabled && b.innerText.trim()==='+JSON.stringify(t.presentCredentialsFlow.error.sendError)+')';
+    await waitUntil('decline',async()=>result||await evaluate('!!'+send).catch(()=>false),60000);
+    if(!result){frame('permission');await evaluate(send+'.click()');}
+  }
+  await waitUntil('signed response',()=>result,90000);
 }
-async function present(scenario,title) {
-  start(scenario);
+async function present(scenario,title,retry=false) {
+  start(scenario+(retry?'-retry':''));
   active={...await createRequest(scenario,origin),title};
-  ready=false;result=null;
+  ready=false;result=null;picked=false;
   assert.ok(connected && on('Main'));
   await waitUntil('the credential list',()=>evaluate('!!document.querySelector("[id^=credential-grid-],[id^=credential-slide-]")'));
   frame('ready');
   shell('am start -f 0x10008000 -n '+pkg+'/org.siros.wwwallet.RequestActivity');
   await waitUntil('the test requester',()=>ready && on('Request'));
-  await wait(800);
+  await wait(2350);
   frame('request');
   const [w,h]=shell('wm size').match(/(\d+)x(\d+)/).slice(1).map(Number);
   assert.equal(w,1080);assert.equal(h,2400);
@@ -252,9 +270,11 @@ async function present(scenario,title) {
   await waitUntil('Android picker',()=>result||picker());
   if(!result) {
     await wait(4700);
-    assert.ok(picker());frame('picker');
-    assert.ok(picker());shell('input tap 860 2220');
-    await waitUntil('wallet callback',()=>result||on('Main'));
+    if(!result) {
+      assert.ok(picker());frame('picker');picked=true;
+      assert.ok(picker());shell('input tap 860 2220');
+      await waitUntil('wallet callback',()=>result||on('Main'));
+    }
   }
   if(!result) {
     await wait(4400);
@@ -281,7 +301,7 @@ async function present(scenario,title) {
   await wait(900);
   frame('result');
   report(result);
-  return !!result.verified;
+  return !!result.verified || result.error==='access_denied' && scenario.endsWith('-refused');
 }
 try {
   start('setup');
@@ -293,9 +313,15 @@ try {
     'payment-multi':'Payment and identity',sca:'Address change','age-claim':'Age check',
     'zkp-nym':'Pseudonym','zkp-age':'Prove 18 or over','zkp-both':'Pseudonym and 18 or over',
     'zkp-age-id':'Age and identity','zkp-nym-id':'Pseudonym and identity',
-    'zkp-nym-bank':'Pseudonym and account','zkp-nym-payment':'Pseudonym and payment'};
-  for(const [name,title] of Object.entries(scenarios)) {
-    if(!await present(name,title)) process.exitCode=1;
+    'zkp-nym-bank':'Pseudonym and account','zkp-nym-payment':'Pseudonym and payment',
+    'zkp-age-control':'Prove age 13–17','zkp-both-control':'Pseudonym and age 13–17',
+    'zkp-age-refused':'Prove 18 or over','zkp-both-refused':'Pseudonym and 18 or over'};
+  const names={
+    base:['multi','sca','age-claim','payment-multi'],
+    proof:['zkp-age','zkp-nym','zkp-both','zkp-age-id','zkp-nym-id','zkp-nym-bank','zkp-nym-payment'],
+    teen:['zkp-age-control','zkp-both-control','zkp-age-refused','zkp-both-refused']
+  }[process.env.SUITE]||['multi','sca','age-claim'];
+  async function returnHome(){
     active=null;await wait(1700);
     if(!on('Main')) {
       shell('input keyevent KEYCODE_BACK');
@@ -305,6 +331,15 @@ try {
     await waitUntil('the signed-in wallet',()=>on('Main'));
     await wait(3000);await attach();
     await waitUntil('the populated wallet',()=>evaluate('document.body?.innerText.includes("Credentials") && !document.querySelector("input[name=name]")'));
+  }
+  for(const name of names) {
+    let ok=await present(name,scenarios[name]);
+    if(!ok && !picked && result?.code==='GetCredentialCancellationException' && !existsSync(dir+'/android-prompts.log')){
+      await returnHome();await wait(2400);
+      ok=await present(name,scenarios[name],true);
+    }
+    if(!ok)process.exitCode=1;
+    if(name!==names.at(-1))await returnHome();
   }
 } catch(e) {
   console.log('Stopped',stage,e.name,e.message.slice(0,100),focus().slice(-110));

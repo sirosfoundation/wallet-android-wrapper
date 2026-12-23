@@ -93,6 +93,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
+      SUITE: ${{ inputs.reason }}
       CORE: ${{ github.workspace }}/core
       FRONTEND: ${{ github.workspace }}/frontend
       PICKER_JSON: ${{ github.workspace }}/wrapper/src/androidTest/assets/picker.json
