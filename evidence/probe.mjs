@@ -125,12 +125,19 @@ async function providerStep(step,expected) {
   console.log('Passkey provider',response.step,response.status);
   if(response.status!==expected)throw Error('Provider did not reach '+expected);
 }
-const main = () => shell('am start -W -a android.intent.action.VIEW -d '+wallet+'/signup -n '+pkg+'/org.siros.wwwallet.MainActivity');
+const main = () => shell('am start -a android.intent.action.VIEW -d '+wallet+'/signup -n '+pkg+'/org.siros.wwwallet.MainActivity');
 async function open() {
-  main();
+  await wait(1800);
+  for(let i=0;i<3;i++) {
+    console.log('Launching wallet',main().slice(0,100));
+    await wait(4200);
+    if(on('Main'))break;
+    console.log('Launch status',focus().slice(-110));
+    if(!focus().includes('launcher'))break;
+  }
   await attach();
   await waitUntil('signup',async()=>{
-    if(await evaluate(visibleButtons+'.some(b=>b.innerText.trim()==='+JSON.stringify(t.takeOverTabPopup.takeOver)+')')){
+    if(await evaluate(visibleButtons+'.some(b=>b.innerText.trim()==='+JSON.stringify('Take Over')+')')){
       frame('unexpected-takeover');
       throw Error('Android displayed the browser handoff on signup');
     }
@@ -241,7 +248,7 @@ async function present(scenario,title) {
        visible:document.visibilityState,auth:!!window.sirosStrongAuthentication,buttons:${visibleButtons}.length})`);
     console.log('Wallet after selection',state);
     assert.equal(state.visible,'visible');
-    if(await evaluate(visibleButtons+'.some(b=>b.innerText.trim()==='+JSON.stringify(t.takeOverTabPopup.takeOver)+')')){
+    if(await evaluate(visibleButtons+'.some(b=>b.innerText.trim()==='+JSON.stringify('Take Over')+')')){
       frame('unexpected-takeover');
       throw Error('Android displayed the browser handoff after selection');
     }
