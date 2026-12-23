@@ -3,8 +3,9 @@ package org.siros.wwwallet
 import android.accessibilityservice.AccessibilityService
 import android.content.res.Resources
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.Build
-import android.view.accessibility.AccessibilityNodeInfo
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.core.net.toUri
 import androidx.credentials.CredentialManager
@@ -116,15 +117,24 @@ class DigitalPickerTest {
                                         val frame = checkNotNull(ui.takeScreenshot())
                                         val bytes = ByteArrayOutputStream()
                                         frame.compress(Bitmap.CompressFormat.PNG, 100, bytes)
+                                        val pixel7 = frame.width == 1080 && frame.height == 2400
                                         frame.recycle()
                                         if (bytes.size() < 40_000) continue
                                         File(dir, "$name.png").writeBytes(bytes.toByteArray())
                                         if (language == "en") {
                                             val button = ui.rootInActiveWindow?.findAccessibilityNodeInfosByText("Agree and continue")?.firstOrNull()
-                                            val next = generateSequence(button) { it.parent }.firstOrNull { it.isClickable }
+                                            // Play Services can hide the action from the accessibility tree.
+                                            // Only this disposable Pixel 7 test image uses the sheet coordinates.
+                                            val bounds = Rect()
+                                            button?.getBoundsInScreen(bounds)
+                                            if (bounds.isEmpty) {
+                                                check(pixel7)
+                                                bounds.set(850, 2210, 870, 2230)
+                                            }
+                                            check(ui.rootInActiveWindow?.windowId == root.windowId)
                                             val monitor = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
-                                            val clicked = next?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
-                                            val wallet = if (clicked) instrumentation.waitForMonitorWithTimeout(monitor, 5_000) as? MainActivity else null
+                                            ui.executeShellCommand("input tap ${bounds.centerX()} ${bounds.centerY()}").close()
+                                            val wallet = instrumentation.waitForMonitorWithTimeout(monitor, 7_000) as? MainActivity
                                             instrumentation.removeMonitor(monitor)
                                             if (wallet != null) {
                                                 try {
@@ -143,6 +153,7 @@ class DigitalPickerTest {
                                             } else {
                                                 ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
                                             }
+                                            Log.i("DigitalPicker", "$name button=${button != null} opened=${wallet != null} delivered=${name in delivered}")
                                         } else {
                                             ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
                                         }

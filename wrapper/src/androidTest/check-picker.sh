@@ -16,7 +16,7 @@ for locale in en-US el-GR pt-PT sv-SE fi-FI; do
   if ! ./gradlew :wrapper:connectedDebugAndroidTest -Pandroid.enableAdditionalTestOutput=true \
       -Pandroid.testInstrumentationRunnerArguments.disposablePlay="${locale%-*}" \
       -Pandroid.testInstrumentationRunnerArguments.class=org.siros.wwwallet.DigitalPickerTest; then
-    adb -e logcat -d -s TestRunner:E | tail -25
+    adb -e logcat -d -s TestRunner:E DigitalPicker:I MainActivity:E | tail -95
     failed=1
   fi
   for file in wrapper/build/outputs/connected_android_test_additional_output/*/*/*/*.{png,txt}; do
