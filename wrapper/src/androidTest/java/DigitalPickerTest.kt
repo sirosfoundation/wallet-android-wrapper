@@ -1,5 +1,6 @@
 package org.siros.wwwallet
 
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.os.Build
 import androidx.activity.ComponentActivity
@@ -43,19 +44,31 @@ class DigitalPickerTest {
     @Test
     fun opensDigitalCredentialPicker() {
         val args = InstrumentationRegistry.getArguments()
-        assumeTrue(args.getString("disposablePlay") == "yes")
+        val language = args.getString("disposablePlay")
+        assumeTrue(language != null)
+        val config = Resources.getSystem().configuration
+        check(config.locales[0].language == language)
         check(BuildConfig.DEBUG && Build.VERSION.SDK_INT >= 37 && Build.HARDWARE == "ranchu")
         check("x86_64" in Build.SUPPORTED_ABIS && Build.PRODUCT.startsWith("sdk_gphone"))
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
 
+        val titles =
+            mapOf(
+                "en" to "Test identity",
+                "sv" to "ID-kort",
+                "fi" to "Henkilökortti",
+                "el" to "Δελτίο ταυτότητας",
+                "pt" to "Documento de identificação",
+            )
+        val labels = mapOf("en" to "Given name", "sv" to "Förnamn", "fi" to "Etunimi", "el" to "Όνομα", "pt" to "Nome próprio")
         val entry =
             DcApiCredential(
                 id = "42",
                 format = "sd-jwt",
-                display = DcApiDisplay("ID", "Example Issuer", mapOf("en" to "Test identity")),
+                display = DcApiDisplay("ID", "Example Issuer", titles),
                 verifiableCredentialType = "urn:eudi:pid:1",
-                claims = listOf(DcApiClaim("given_name", JsonNull, mapOf("en" to "Given name"))),
+                claims = listOf(DcApiClaim("given_name", JsonNull, labels)),
                 bitmap = context.packageManager.getApplicationIcon(context.packageName).toBitmap(32, 32),
             )
         // Use the empty debug activity and never open the hosted wallet.

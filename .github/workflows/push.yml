@@ -96,19 +96,14 @@ jobs:
           arch: x86_64
           target: ${{ inputs.dc_picker && 'google_apis_playstore' || 'default' }}
           system-image-api-level: ${{ inputs.dc_picker && '37.2' || env.ANDROID_TARGET_SDK }}
-          script: >-
-            ./gradlew connectedCheck --stacktrace
-            ${{ inputs.dc_picker && '-Pandroid.enableAdditionalTestOutput=true -Pandroid.testInstrumentationRunnerArguments.disposablePlay=yes -Pandroid.testInstrumentationRunnerArguments.class=org.siros.wwwallet.DigitalPickerTest' || '' }}
-
-      - name: Report picker test failure
-        if: failure() && inputs.dc_picker
-        run: grep -rh -m1 --include='TEST-*.xml' '<failure ' wrapper/build/outputs/androidTest-results/connected | cut -c1-400
+          profile: ${{ inputs.dc_picker && 'pixel_7' || '' }}
+          script: ${{ inputs.dc_picker && 'bash wrapper/src/androidTest/check-picker.sh' || './gradlew connectedCheck --stacktrace' }}
 
       - name: Save synthetic Credential Manager capture
-        if: inputs.dc_picker
+        if: always() && inputs.dc_picker
         uses: actions/upload-artifact@v4
         with:
           name: android-credential-manager
-          path: wrapper/build/outputs/connected_android_test_additional_output/**/digital-picker.png
+          path: ${{ runner.temp }}/dc-picker/*.png
           if-no-files-found: error
           retention-days: 1
