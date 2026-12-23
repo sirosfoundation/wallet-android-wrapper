@@ -16,6 +16,31 @@ permissions:
   contents: read
   actions: read
 jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: sirosfoundation/wallet-frontend
+          ref: f5e9d7838c66091b224f2cee1683ba0e093f8624
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - uses: actions/cache@v5
+        id: sdk
+        with:
+          path: vendor/siros-wallet-core
+          key: dc-sdk-${{ hashFiles('.siros-wallet-core-rev') }}
+      - uses: ./.github/actions/wallet-core
+        if: steps.sdk.outputs.cache-hit != 'true'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-sdk
+          path: vendor/siros-wallet-core
+          retention-days: 1
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -62,3 +87,40 @@ jobs:
         with:
           path: wrapper/build/generated/sirosPicker
           key: dc-android-${{ hashFiles('wrapper/build-picker.sh') }}
+      - uses: actions/checkout@v6
+        with:
+          path: frontend
+          repository: sirosfoundation/wallet-frontend
+          ref: f5e9d7838c66091b224f2cee1683ba0e093f8624
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Download matching SDK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in {1..120}; do
+            if gh run download "$GITHUB_RUN_ID" -n web-sdk -D frontend/vendor/siros-wallet-core 2>/dev/null; then exit 0; fi
+            sleep 10
+          done
+          exit 1
+      - run: bash evidence/web.sh
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ vars.ANDROID_TARGET_SDK }}
+          system-image-api-level: '37.2'
+          arch: x86_64
+          target: google_apis_playstore
+          profile: pixel_7
+          script: bash evidence/run.sh
+      - name: Collect only test screens and outcome
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-wallet
+          path: |
+            ${{ runner.temp }}/dc/**/*.png
+            ${{ runner.temp }}/dc/**/outcome.json
+          retention-days: 1
+          if-no-files-found: warn

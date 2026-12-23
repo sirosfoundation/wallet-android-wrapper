@@ -1,0 +1,234 @@
+import { once } from 'node:events';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+import { setTimeout as wait } from 'node:timers/promises';
+import assert from 'node:assert/strict';
+import { issue, createRequest } from './verifier.mjs';
+import { serve } from './serve.mjs';
+
+const { OUT, SIGNER_DIGEST, FRONTEND, PICKER_JSON, WWWALLET_ANDROID_APPLICATION_ID: pkg } = process.env;
+assert.equal(pkg, 'org.siros.wwwallet.debug');
+assert.match(SIGNER_DIGEST, /^[a-f0-9]{64}$/i);
+const origin = 'android:apk-key-hash:' + Buffer.from(SIGNER_DIGEST, 'hex').toString('base64').slice(0,43);
+const wallet = 'https://localhost:17443';
+const readJSON = file => JSON.parse(readFileSync(file, 'utf8'));
+const t = readJSON(FRONTEND + '/src/locales/en.json');
+const { entries } = readJSON(PICKER_JSON);
+const adb = (...args) => execFileSync('adb', ['-e', ...args], { timeout: 30000, maxBuffer: 8e6, stdio: ['ignore','pipe','pipe'] });
+const shell = command => adb('shell',command).toString().trim();
+const focus = () => shell('dumpsys -t 5 window displays | grep mCurrentFocus= || true');
+const on = activity => focus().includes(pkg+'/org.siros.wwwallet.'+activity+'Activity');
+const waitUntil = async (label, fn, ms = 25000) => {
+  const end = Date.now()+ms;
+  do {
+    const value = await fn();
+    if (value) return value;
+    await wait(350);
+  } while (Date.now() < end);
+  throw Error('Timed out waiting for '+label);
+};
+let dir, active, result, stage, ready, connected = false;
+function start(name) {
+  dir = OUT+'/en/'+name;
+  mkdirSync(dir, {recursive:true});
+  writeFileSync(OUT+'/current','en/'+name);
+  stage = name;
+  console.log('Starting', name);
+}
+function report(outcome) {
+  const log = dir+'/android-prompts.log';
+  const prompts = existsSync(log) ? readFileSync(log,'utf8').trim().split('\n') : [];
+  writeFileSync(dir+'/outcome.json',JSON.stringify({stage,connected,prompts,...outcome}));
+  console.log('Outcome',stage,outcome.status);
+}
+function frame(label) {
+  const f = focus();
+  if (!f.includes(pkg+'/') && !/u0 (com\.(google\.)?android\.credentialmanager|com\.google\.android\.gms)\//.test(f)) return;
+  const png = adb('exec-out','screencap','-p');
+  if (png.length > 20000) writeFileSync(dir+'/'+Date.now()+'-'+label+'.png',png);
+  console.log('Screen',label, f.slice(-130));
+}
+const server = await serve(async (req,res) => {
+  const end = (text,status=200) => { res.writeHead(status,{'Content-Type':'text/plain; charset=utf-8'});res.end(text) };
+  if(!active) return end('',404);
+  if(req.method==='GET' && req.url==='/test/request') {
+    ready = true;
+    return end(JSON.stringify({title:active.title,button:'Request credentials',request:JSON.stringify(active.request)}));
+  }
+  if(req.method!=='POST' || result) return end('',409);
+  let raw='';
+  for await (const chunk of req) {raw+=chunk;if(raw.length>4e6) return end('',413);}
+  if(req.url==='/test/error') {
+    result={status:'requester-error',code:/^[A-Za-z]{2,100}$/.test(raw)?raw:'Error'};
+    return end('Request ended · '+result.code);
+  }
+  if(req.url!=='/test/response') return end('',404);
+  try {
+    const verdict=await active.verify(raw);
+    assert.ok(connected);
+    result={status:verdict.verified?'verified':'refused',...verdict};
+    return end(verdict.verified?'Presentation verified':'Request declined');
+  } catch(e) {
+    console.log('Verification failed',e.name, e.stack?.split('\n').find(l=>l.includes('verifier.mjs'))?.slice(-60));
+    result={status:'verification-failed'};
+    return end('Verification failed');
+  }
+});
+let ws, seq=0;
+async function attach() {
+  ws?.close();
+  await waitUntil('wallet WebView', async()=>{
+    try {
+      const pid=shell('pidof '+pkg);
+      if(!/^\d+$/.test(pid))return;
+      adb('forward','tcp:17242','localabstract:webview_devtools_remote_'+pid);
+      const pages=await (await fetch('http://127.0.0.1:17242/json/list',{signal:AbortSignal.timeout(2500)})).json();
+      const p=pages.find(x=>x.type==='page' && x.url.startsWith(wallet+'/'));
+      if(!p) return;
+      const endpoint=new URL(p.webSocketDebuggerUrl);
+      if(!['127.0.0.1','localhost'].includes(endpoint.hostname)||endpoint.port!=='17242')return;
+      ws=new WebSocket(endpoint);
+      await once(ws,'open',{signal:AbortSignal.timeout(3000)});
+      return true;
+    } catch {return false;}
+  },42000);
+}
+async function evaluate(expression) {
+  const id=++seq,signal=AbortSignal.timeout(16000);
+  ws.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression,awaitPromise:true,returnByValue:true,userGesture:true}}));
+  while (true) {
+    const [msg]=await once(ws,'message',{signal});
+    const reply=JSON.parse(msg.data);
+    if(reply.id!==id)continue;
+    if(reply.error || reply.result.exceptionDetails)throw Error('WebView interaction failed');
+    return reply.result.result.value;
+  }
+}
+const visibleButtons = '[...document.querySelectorAll("button")].filter(b=>b.getClientRects().length)';
+async function press(label,screen) {
+  const control = visibleButtons+'.find(b=>!b.disabled && b.innerText.trim()==='+JSON.stringify(label)+')';
+  await waitUntil('wallet action '+screen,()=>evaluate('!!'+control));
+  await wait(420);frame(screen);
+  await evaluate(control+'.click()');
+}
+const provider=spawn('python3',['evidence/provider/keepass.py',process.argv[2]],{stdio:['pipe','pipe','inherit']});
+const answers=createInterface({input:provider.stdout})[Symbol.asyncIterator]();
+provider.stdin.on('error',()=>{});
+async function providerStep(step,expected) {
+  if(step)provider.stdin.write(step+'\n');
+  const {value}=await answers.next();
+  if(!value)throw Error('Provider stopped');
+  const response=JSON.parse(value);
+  console.log('Passkey provider',response.step,response.status);
+  if(response.status!==expected)throw Error('Provider did not reach '+expected);
+}
+const main = () => shell('am start -W -a android.intent.action.VIEW -d '+wallet+'/signup -n '+pkg+'/org.siros.wwwallet.MainActivity');
+async function open() {
+  main();
+  await attach();
+  await waitUntil('signup',()=>evaluate('!!document.querySelector("input[name=name]")'));
+  const info=await evaluate(`({secure:isSecureContext,lang:document.documentElement.lang,
+    wallet:typeof nativeWrapper?.getDcApiRequest==='function',auth:typeof window.sirosStrongAuthentication?.postMessage==='function'})`);
+  console.log('WebView',info);
+  assert.ok(info.secure && info.wallet);
+}
+async function provision(prepared) {
+  await open();
+  await evaluate(`{
+    const input=document.querySelector('input[name=name]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Erika');
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+  }`);
+  if(prepared)await providerStep('register','armed');
+  await press(t.loginSignup.signUpWithPasskey,'signup');
+  if(prepared)await providerStep(null,'returned');
+  await waitUntil('passkey creation',()=>evaluate(visibleButtons+'.some(b=>b.innerText.trim()==='+JSON.stringify(t.labelSecurityKeyPopup.skip)+')'));
+  await waitUntil('fresh wallet',()=>evaluate('!!window.provisionExample'));
+  const keys=await evaluate('window.provisionExample.generate(2)');
+  const rows=await issue(keys);
+  assert.equal(await evaluate('window.provisionExample.store('+JSON.stringify(rows)+')'),rows.length);
+  await press(t.labelSecurityKeyPopup.skip,'passkey-created');
+  await wait(2300);await attach();
+  await press(t.welcomeModal.dismissButton,'welcome');
+  await wait(2000);
+  await attach();
+  await waitUntil('wallet after signup',()=>evaluate('!window.provisionExample && location.pathname==="/" && document.body.innerText.trim().length>20'));
+  await wait(2500);
+  frame('issued');
+  connected=true;
+  report({status:'provisioned'});
+}
+async function present(scenario,title) {
+  start(scenario);
+  active={...await createRequest(scenario,origin),title};
+  ready=false;result=null;
+  shell('am start -W -f 0x10008000 -n '+pkg+'/org.siros.wwwallet.RequestActivity');
+  await waitUntil('the test requester',()=>ready && on('Request'));
+  await wait(800);
+  frame('request');
+  const [w,h]=shell('wm size').match(/(\d+)x(\d+)/).slice(1).map(Number);
+  assert.equal(w,1080);assert.equal(h,2400);
+  shell('input tap 540 1200');
+  const picker=()=>/u0 (com\.(google\.)?android\.credentialmanager|com\.google\.android\.gms)\//.test(focus());
+  await waitUntil('Android picker',()=>result||picker());
+  if(!result) {
+    await wait(1800);
+    assert.ok(picker());frame('picker');
+    assert.ok(picker());shell('input tap 860 2220');
+    await waitUntil('wallet callback',()=>result||on('Main'));
+  }
+  if(!result) {
+    await wait(1300);
+    await attach();
+    await waitUntil('loaded wallet',()=>evaluate('document.body.innerText.trim().length>15'));
+    await wait(900);
+    const state=await evaluate(`({page:location.pathname,lang:document.documentElement.lang,
+       request:!!new URL(location.href).searchParams.get('request_id'),
+       auth:!!window.sirosStrongAuthentication,buttons:${visibleButtons}.length})`);
+    console.log('Wallet after selection',state);
+    frame(connected?'wallet':'locked-wallet');
+    if(!connected) {
+      report({status:'registration-incomplete',state});
+      return false;
+    }
+    const label=t.presentCredentialsFlow.overview.share;
+    const consent=visibleButtons+'.find(b=>!b.disabled && b.innerText.trim()==='+JSON.stringify(label)+')';
+    const action=await waitUntil('consent',async()=>result||await evaluate('!!'+consent));
+    if(!result && action===true) {
+      await providerStep('authenticate','armed');
+      await evaluate(consent+'.click()');
+      await providerStep(null,'returned');
+    }
+    await waitUntil('signed response',()=>result,50000);
+  }
+  await wait(900);
+  frame('result');
+  report(result);
+  return !!result.verified;
+}
+try {
+  start('setup');
+  let prepared=false;
+  try {await providerStep('prepare','ready'); prepared=true;} catch(e) {console.log(e.message)}
+  try {await provision(prepared)}
+  catch(e) {
+    console.log('Enrollment did not finish:',e.message.slice(0,90),focus().slice(-110));
+    frame('setup-stop');report({status:'setup-incomplete'});
+    // Diagnostic only. Verify Android can open a locked wallet after the picker.
+    // These are public discovery entries without keys. Never classify as a presentation.
+    if(!on('Main')) {shell('input keyevent KEYCODE_BACK');await wait(1500);}
+    if(!on('Main')) main();
+    await wait(1200);await attach();
+    await evaluate('window.nativeWrapper.updateAllCredentials('+JSON.stringify(JSON.stringify([entries[0]]))+',"https://localhost:17443/cb")');
+    await wait(4000);
+  }
+  if(!await present('single','Identity check')) throw Error('No verified identity presentation');
+  if(!await present('multi','Identity and bank account'))throw Error('No verified combined presentation');
+} catch(e) {
+  console.log('Stopped',stage,e.name,e.message.slice(0,100),focus().slice(-110));
+  if(!existsSync(dir+'/outcome.json')) {frame('stop');report({status:'incomplete'});}
+  process.exitCode=1;
+} finally {
+  ws?.close();provider.stdin.end('quit\n');provider.kill();await server.close();
+}
