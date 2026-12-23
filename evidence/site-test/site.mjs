@@ -91,6 +91,7 @@ export async function startSite() {
       res.writeHead(code, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(body));
     }
+    console.log('Test verifier',req.method,req.headers.host==='localhost:17444');
     const a = active;
     if (!a || req.headers.host !== 'localhost:17444') return send(404);
     const { page } = a;

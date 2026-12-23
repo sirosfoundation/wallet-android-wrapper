@@ -49,6 +49,7 @@ def act(stage):
                 if (base/'current').read_text().strip()=='en/setup':
                     with (base/'en/setup'/(str(time.time_ns()//1000000)+'-provider.png')).open('wb') as stream:
                         subprocess.run(['adb','-s',phone.serial,'exec-out','screencap','-p'],stdout=stream,check=True)
+        if stage == 'authenticate' and shown and package == 'com.android.chrome': return
         if package == WALLET:
             if shown or any(package in SYSTEM for package,_ in seen):
                 time.sleep(.7)

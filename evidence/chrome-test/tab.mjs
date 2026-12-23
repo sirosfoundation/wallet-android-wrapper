@@ -55,6 +55,27 @@ async function inTab(url, action) {
   } finally { ws.close(); }
 }
 
+export async function navigateVerifier(url) {
+  assert.match(url, /^https:\/\/localhost:17444\/check\/[a-f0-9-]{36}$/);
+  const local='http://127.0.0.1:'+process.env.CHROME_PORT;
+  const pages=await (await fetch(local+'/json/list')).json();
+  const target=pages.find(p=>p.type==='page' && /^(chrome(-native)?:\/\/newtab|about:blank|chrome:\/\/new-tab-page)/.test(p.url));
+  if(!target) {
+    const created=await fetch(local+'/json/new?'+encodeURIComponent(url),{method:'PUT'});
+    console.log('Opened verifier in a new tab',created.status);
+    assert.ok(created.ok);return;
+  }
+  const endpoint=new URL(target.webSocketDebuggerUrl);
+  assert.ok(endpoint.protocol==='ws:' && endpoint.hostname==='127.0.0.1' && endpoint.port===process.env.CHROME_PORT);
+  const ws=new WebSocket(endpoint);
+  await once(ws,'open',{signal:AbortSignal.timeout(6000)});
+  try{
+    ws.send(JSON.stringify({id:1,method:'Page.navigate',params:{url,transitionType:'typed'}}));
+    const [msg]=await once(ws,'message',{signal:AbortSignal.timeout(20000)});
+    const reply=JSON.parse(msg.data);
+    console.log('Chrome verifier navigation',reply.result?.errorText || reply.error?.code || 'started');
+  } finally {ws.close();}
+}
 export function chromeClick(url) {
   return inTab(url, async (tab, state, send) => {
     assert.ok(state.enabled && state.digital, 'Digital Credentials API or the request button unavailable');

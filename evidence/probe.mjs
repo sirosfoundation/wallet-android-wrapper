@@ -1,5 +1,5 @@
 import { startSite } from './site-test/site.mjs';
-import { chromeClick, chromeCheck } from './chrome-test/tab.mjs';
+import { chromeClick, chromeCheck, navigateVerifier } from './chrome-test/tab.mjs';
 import { once } from 'node:events';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -266,13 +266,16 @@ async function present(scenario,title,retry=false) {
   let page,tab,watch;
   if(site){
     page=await site.open(scenario,title);
-    execFileSync('bash',['evidence/chrome-test/chrome.sh','open',page.url]);
+    console.log('Starting Chrome',shell('am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.android.chrome').slice(0,200));
+    await waitUntil('Chrome',chrome,24000);
+    await wait(900);
+    await navigateVerifier(page.url);
     await waitUntil('secure verifier',()=>page.ready && chrome(),40000);
     await wait(1200);
     frame('request');
     assert.ok(page.digital);
     tab=await chromeClick(page.url);
-    watch=setInterval(()=>{if(page.result) {result=page.result;clearInterval(watch);}},100);
+    watch=setInterval(()=>{if(page.result) {result=page.result;clearInterval(watch);}},100);watch.unref();
   } else {
   shell('am start -f 0x10008000 -n '+pkg+'/org.siros.wwwallet.RequestActivity');
   await waitUntil('the test requester',()=>ready && on('Request'));
