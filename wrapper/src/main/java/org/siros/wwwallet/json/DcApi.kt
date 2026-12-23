@@ -88,14 +88,28 @@ data class DcApiCredential(
         }
 
     val displayProperties: VerificationEntryDisplayProperties
-        get() = VerificationEntryDisplayProperties(display.title, display.subtitle, bitmap)
+        get() = VerificationEntryDisplayProperties(display.titles.localized(display.title), display.subtitle, bitmap)
 }
 
 @Serializable
 data class DcApiDisplay(
     val title: String,
     val subtitle: String?,
+    val titles: Map<String, String>? = null,
 )
+
+private fun Map<String, String>?.localized(fallback: String): String {
+    val locale = dcApiLocale
+    val labels = orEmpty().mapKeys { it.key.lowercase() }
+
+    fun label(language: String) = labels[language] ?: labels.entries.firstOrNull { it.key.substringBefore('-') == language }?.value
+
+    return labels[locale.toLanguageTag().lowercase()]
+        ?: label(locale.language)
+        ?: label("en")
+        ?: labels.values.firstOrNull()
+        ?: fallback
+}
 
 @Serializable
 data class DcApiField(
@@ -113,20 +127,9 @@ data class DcApiField(
             value: JsonElement?,
             fallback: String,
         ): VerificationFieldDisplayProperties {
-            val locale = dcApiLocale
-            val labels = display.orEmpty().mapKeys { it.key.lowercase() }
-
-            fun label(language: String) = labels[language] ?: labels.entries.firstOrNull { it.key.substringBefore('-') == language }?.value
-
-            val name =
-                labels[locale.toLanguageTag().lowercase()]
-                    ?: label(locale.language)
-                    ?: label("en")
-                    ?: labels.values.firstOrNull()
-                    ?: fallback
             val valueString = if (value is JsonPrimitive) value.contentOrNull else value?.toString()
 
-            return VerificationFieldDisplayProperties(name, valueString)
+            return VerificationFieldDisplayProperties(display.localized(fallback), valueString)
         }
     }
 }
