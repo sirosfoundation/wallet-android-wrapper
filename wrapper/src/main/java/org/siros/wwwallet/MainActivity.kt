@@ -3,6 +3,7 @@ package org.siros.wwwallet
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -80,6 +81,15 @@ import java.lang.ref.WeakReference
 import java.security.MessageDigest
 
 class MainActivity : ComponentActivity() {
+    private companion object {
+        const val GET_CREDENTIAL = "androidx.credentials.registry.provider.action.GET_CREDENTIAL"
+        var wallet = WeakReference<MainActivity>(null)
+    }
+
+    // Android can create a separate activity for a result even with singleTask.
+    // Keep that result channel, but navigate the single existing wallet WebView.
+    private var resultActivity: MainActivity? = null
+
     val vm: MainViewModel by viewModels<MainViewModel>()
 
     private val photoIdMatchLauncher =
@@ -165,8 +175,7 @@ class MainActivity : ComponentActivity() {
                         val response = GetCredentialResponse(DigitalCredential(responseJson))
                         val resultData = Intent()
                         PendingIntentHandler.setGetCredentialResponse(resultData, response, request)
-                        setResult(RESULT_OK, resultData)
-                        finish()
+                        returnCredential(resultData)
                     }
                     true
                 },
@@ -190,11 +199,30 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val owner = wallet.get()?.takeUnless { it.isFinishing || it.isDestroyed }
+        if (intent.action == GET_CREDENTIAL && owner != null) {
+            val task = getSystemService(ActivityManager::class.java)?.appTasks?.firstOrNull { it.taskInfo?.taskId == owner.taskId }
+            if (task == null || owner.taskId == taskId || owner.resultActivity != null || owner.dcApi.activeId() != null) {
+                finishWithException(GetCredentialCancellationException())
+                return
+            }
+            try {
+                task.moveToFront()
+            } catch (_: SecurityException) {
+                finishWithException()
+                return
+            }
+            owner.handleIntent(intent, this)
+            return
+        }
+        wallet = WeakReference(this)
         vm.activity = this // 👀 (NFC)
 
         onBackPressedDispatcher.addCallback(
             owner = this,
-        ) { vm.onBackPressed() }
+        ) {
+            if (resultActivity != null) finishWithException(GetCredentialCancellationException()) else vm.onBackPressed()
+        }
 
         handleIntent(intent)
 
@@ -268,8 +296,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        authentication.cancel()
-        dcApi.clear()
+        val owner = wallet.get()
+        if (owner === this) wallet.clear()
+        if (owner?.resultActivity === this) owner.cancelRequest()
+        cancelRequest()
         walletBridge?.close()
         walletBridge = null
         super.onDestroy()
@@ -279,13 +309,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun handleIntent(intent: Intent) {
-        // An external navigation or a new picker result supersedes the old callback.
+    private fun cancelRequest() {
+        resultActivity?.finish()
+        resultActivity = null
         authentication.cancel()
         dcApi.clear()
         enqueueJob?.cancel()
         enqueueJob = null
-        if (intent.action == "androidx.credentials.registry.provider.action.GET_CREDENTIAL") {
+    }
+
+    private fun handleIntent(
+        intent: Intent,
+        receiver: MainActivity? = null,
+    ) {
+        // An external navigation or a new picker result supersedes the old callback.
+        cancelRequest()
+        resultActivity = receiver
+        if (intent.action == GET_CREDENTIAL) {
             handleGetCredential(intent)
             return
         }
@@ -374,8 +414,15 @@ class MainActivity : ComponentActivity() {
         val intent = Intent()
         PendingIntentHandler.setGetCredentialException(intent, error)
 
-        setResult(RESULT_OK, intent)
-        finish()
+        returnCredential(intent)
+    }
+
+    private fun returnCredential(result: Intent) {
+        val receiver = resultActivity ?: this
+        resultActivity = null
+        receiver.setResult(RESULT_OK, result)
+        receiver.finish()
+        if (receiver !== this) moveTaskToBack(true)
     }
 }
 
@@ -402,6 +449,7 @@ fun WebView(
                 javascriptInterfaceCreator = javascriptInterfaceCreator,
                 javascriptInterfaceName = javascriptInterfaceName,
             ),
+        onRelease = { it.destroy() },
         update = { webView: WebView ->
             updateWebView(
                 webView = webView,
