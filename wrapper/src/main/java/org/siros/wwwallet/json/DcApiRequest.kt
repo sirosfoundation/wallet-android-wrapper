@@ -7,10 +7,12 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import okio.Buffer
+import uniffi.engine_adapter_sdk.PickerSlot
 
 internal data class DcApiRequest(
     val data: String,
     val protocol: String,
+    val selection: List<PickerSlot>? = null,
 )
 
 // Matcher metadata identifies the request, never consent. Legacy pickers can omit the

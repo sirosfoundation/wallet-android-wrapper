@@ -151,8 +151,13 @@ internal suspend fun resolveDcApiSelection(
         return DcApiSelection(url, ids, requireNotNull(selectedDcApiRequest(json, selected.credentials)))
     }
     require(chosen.all { it.reference != null })
-    val entries = selected.credentials.mapIndexed { i, entry -> ResolvedEntry(ids[i], requireNotNull(entry.metadata)) }
+    val entries =
+        selected.credentials.mapIndexed { i, entry ->
+            ResolvedEntry(chosen[i].credentialId ?: entry.credentialId, requireNotNull(entry.metadata))
+        }
     val request = pickerRequest(json, origin, selected.credentialSetId, entries) as PresentationRequest.DcApi
     val hints = if (request.selection is PickerSelection.Wallet) emptyList() else ids
-    return DcApiSelection(url, hints, DcApiRequest(request.data, request.protocol))
+    // Never preselect part of a plan. Old and multi-copy batches have no exact instance.
+    val slots = (request.selection as? PickerSelection.Entries)?.slots?.takeIf { chosen.all { !it.credentialId.isNullOrBlank() } }
+    return DcApiSelection(url, hints, DcApiRequest(request.data, request.protocol, slots))
 }

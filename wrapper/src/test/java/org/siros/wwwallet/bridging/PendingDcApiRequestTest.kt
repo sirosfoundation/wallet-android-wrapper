@@ -11,6 +11,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.siros.wwwallet.json.DcApiRequest
 import org.siros.wwwallet.json.selectedDcApiRequest
+import uniffi.engine_adapter_sdk.PickerSlot
 
 class PendingDcApiRequestTest {
     private val pending = PendingDcApiRequest<String>()
@@ -31,6 +32,18 @@ class PendingDcApiRequestTest {
         assertEquals(data, result.getValue("data").jsonPrimitive.content)
         assertEquals(protocol, result.getValue("protocol").jsonPrimitive.content)
         assertEquals(origin, result.getValue("verifiedOrigin").jsonPrimitive.content)
+        assertNull(result["selection"])
+    }
+
+    @Test
+    fun preservesExactPickerSlotsInSelectionOrder() {
+        val slots = listOf(PickerSlot(2u, "101"), PickerSlot(0u, "102"))
+        val id = pending.begin("request", origin, input.copy(selection = slots))
+        val result = Json.parseToJsonElement(requireNotNull(pending.read(id))).jsonObject
+        assertEquals(
+            Json.parseToJsonElement("""[{"queryIndex":2,"credentialId":"101"},{"queryIndex":0,"credentialId":"102"}]"""),
+            result["selection"],
+        )
     }
 
     @Test

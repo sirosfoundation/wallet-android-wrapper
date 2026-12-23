@@ -27,4 +27,7 @@
     <string name="photo_id_match_refused_chip_photo_mismatch">Το πρόσωπό σας δεν ταίριαξε με τη φωτογραφία που είναι αποθηκευμένη στο τσιπ του εγγράφου σας, επομένως δεν εκδόθηκε πιστοποιητικό. Δοκιμάστε ξανά ή χρησιμοποιήστε άλλο έγγραφο ταυτότητας.</string>
     <string name="photo_id_match_refused_other">Δεν ήταν δυνατή η επαλήθευση της ταυτότητάς σας, επομένως δεν εκδόθηκε πιστοποιητικό. Δοκιμάστε ξανά.</string>
     <string name="photo_id_match_ok">OK</string>
+
+    <string name="confirm_screen_lock">Επιβεβαιώστε με το κλείδωμα οθόνης</string>
+    <string name="confirm_biometrics">Επιβεβαιώστε με βιομετρικά στοιχεία</string>
 </resources>

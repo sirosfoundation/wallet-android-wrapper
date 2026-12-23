@@ -52,6 +52,7 @@ class WalletWebViewClient(
         favicon: Bitmap?,
     ) {
         super.onPageStarted(view, url, favicon)
+        activity.authentication.cancel()
         activity.walletBridge?.stopProximity()
         // The legacy wallet removes the query from history before sending its reply.
         activity.dcApi.legacyPage(url.toUri().takeIf { it.isHierarchical }?.getQueryParameter("request_id"))

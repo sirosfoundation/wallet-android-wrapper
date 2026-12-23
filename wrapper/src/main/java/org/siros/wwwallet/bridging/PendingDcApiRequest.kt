@@ -1,7 +1,9 @@
 package org.siros.wwwallet.bridging
 
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import org.siros.wwwallet.json.DcApiRequest
 import kotlin.uuid.Uuid
 
@@ -27,9 +29,22 @@ internal class PendingDcApiRequest<T : Any> {
                 put("verifiedOrigin", origin)
                 put("protocol", input.protocol)
                 put("data", input.data)
+                input.selection?.let { slots ->
+                    putJsonArray("selection") {
+                        for (slot in slots) {
+                            addJsonObject {
+                                put("queryIndex", slot.queryIndex.toLong())
+                                put("credentialId", slot.credentialId)
+                            }
+                        }
+                    }
+                }
             }.toString()
         return Uuid.random().toHexDashString().also { requestId = it }
     }
+
+    @Synchronized
+    fun activeId(): String? = requestId
 
     @Synchronized
     fun read(id: String): String? {

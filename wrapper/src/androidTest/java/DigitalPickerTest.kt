@@ -58,7 +58,11 @@ class DigitalPickerTest {
                     .bufferedReader()
                     .use { it.readText() },
             )
-        val entries = Json.decodeFromString<List<DcApiCredential>>(data.getJSONArray("entries").toString())
+        // The bank account represents a multi-copy batch. Other cards have one exact wallet instance.
+        val entries =
+            Json.decodeFromString<List<DcApiCredential>>(data.getJSONArray("entries").toString()).map {
+                if (it.id == "7") it else it.copy(credentialId = "1${it.id}")
+            }
         val requests = data.getJSONObject("requests")
         val dir = File(checkNotNull(args.getString("additionalTestOutputDir")))
         dir.mkdirs()
@@ -141,10 +145,13 @@ class DigitalPickerTest {
                                                     val uri = withTimeoutOrNull(5_000) { wallet.vm.url.first { "request_id=" in it } }?.toUri()
                                                     val envelope = uri?.getQueryParameter("request_id")?.let(wallet.dcApi::read)
                                                     if (uri != null && envelope != null) {
-                                                        val raw = JSONObject(envelope).getString("data")
+                                                        val pending = JSONObject(envelope)
+                                                        val raw = pending.getString("data")
                                                         check(JSONObject(raw).getString("nonce") == payload.getString("nonce"))
                                                         val slots = payload.getJSONObject("dcql_query").getJSONArray("credentials").length()
-                                                        check(uri.host == "wallet.example" && uri.getQueryParameters("selected_credential_id").size == slots)
+                                                        val ids = uri.getQueryParameters("selected_credential_id")
+                                                        check(uri.host == "wallet.example" && ids.size == slots)
+                                                        checkSelection(pending, ids)
                                                         delivered.add(name)
                                                     }
                                                 } finally {
@@ -180,6 +187,22 @@ class DigitalPickerTest {
                 check(cases.all { File(dir, "$it.png").exists() }) { "Missing system picker captures" }
                 if (language == "en") check(delivered.containsAll(cases)) { "Missing native callbacks for ${cases - delivered}" }
             }
+        }
+    }
+
+    private fun checkSelection(
+        pending: JSONObject,
+        ids: List<String>,
+    ) {
+        if ("7" in ids) {
+            check(!pending.has("selection"))
+            return
+        }
+        val selection = pending.getJSONArray("selection")
+        check(selection.length() == ids.size)
+        ids.forEachIndexed { index, id ->
+            val slot = selection.getJSONObject(index)
+            check(slot.getInt("queryIndex") == index && slot.getString("credentialId") == "1$id")
         }
     }
 }

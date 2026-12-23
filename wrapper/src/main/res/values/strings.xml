@@ -48,4 +48,7 @@
 
     <!-- MainViewModel -->
     <string name="error_credentials_from_different_tenants">Requested credentials cannot be from different tenants.</string>
+
+    <string name="confirm_screen_lock">Confirm with your screen lock</string>
+    <string name="confirm_biometrics">Confirm with biometrics</string>
 </resources>

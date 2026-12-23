@@ -27,4 +27,7 @@
     <string name="photo_id_match_refused_chip_photo_mismatch">O seu rosto não correspondeu à fotografia guardada no chip do seu documento, pelo que não foi emitida nenhuma credencial. Tente novamente ou utilize outro documento de identificação.</string>
     <string name="photo_id_match_refused_other">Não foi possível verificar a sua identidade, pelo que não foi emitida nenhuma credencial. Tente novamente.</string>
     <string name="photo_id_match_ok">OK</string>
+
+    <string name="confirm_screen_lock">Confirme com o bloqueio do ecrã</string>
+    <string name="confirm_biometrics">Confirme com biometria</string>
 </resources>

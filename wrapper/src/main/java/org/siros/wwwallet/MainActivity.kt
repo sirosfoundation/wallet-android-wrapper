@@ -62,6 +62,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.siros.wwwallet.bridging.DebugMenuHandler
 import org.siros.wwwallet.bridging.PendingDcApiRequest
+import org.siros.wwwallet.bridging.StrongAuthentication
 import org.siros.wwwallet.bridging.WalletJsBridge
 import org.siros.wwwallet.bridging.resolveDcApiSelection
 import org.siros.wwwallet.credentials.AndroidContainer
@@ -120,6 +121,7 @@ class MainActivity : ComponentActivity() {
     }
 
     internal val dcApi = PendingDcApiRequest<ProviderGetCredentialRequest>()
+    internal val authentication = StrongAuthentication(this)
     private val legacyJson = Json { ignoreUnknownKeys = true }
 
     @Volatile
@@ -170,6 +172,7 @@ class MainActivity : ComponentActivity() {
                 },
             )
 
+        authentication.attach(webView)
         walletBridge = bridge
         // Avoid circular reference.
         val weakBridge = WeakReference(bridge)
@@ -265,6 +268,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        authentication.cancel()
         dcApi.clear()
         walletBridge?.close()
         walletBridge = null
@@ -277,6 +281,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent) {
         // An external navigation or a new picker result supersedes the old callback.
+        authentication.cancel()
         dcApi.clear()
         enqueueJob?.cancel()
         enqueueJob = null

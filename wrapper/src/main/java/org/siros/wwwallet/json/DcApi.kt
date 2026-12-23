@@ -21,6 +21,8 @@ data class DcApiCredential(
     val ancestors: List<String> = emptyList(),
     // Assigned by the wrapper. Older stored entries have only the local wallet ID.
     val reference: String? = null,
+    // A wallet-local instance only for single-copy batches. Never sent to the registry.
+    val credentialId: String? = null,
 ) {
     internal fun group(icon: ByteArray): PickerGroup? {
         val (kind, type) =
