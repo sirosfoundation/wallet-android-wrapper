@@ -1,7 +1,13 @@
 #!/bin/bash
 set -euo pipefail
 test "${GITHUB_ACTIONS:-}" = true
+for n in {1..25}; do
+  if [[ $(adb -e shell getprop ro.hardware 2>/dev/null | tr -d '\r') == ranchu ]] &&
+     adb -e shell 'test "$(getprop sys.boot_completed)" = 1 && cmd package path android >/dev/null'; then break; fi
+  sleep 2
+done
 test "$(adb -e shell getprop ro.hardware | tr -d '\r')" = ranchu
+sleep 6
 adb -e reverse tcp:17443 tcp:17443
 adb -e shell svc power stayon true
 adb -e shell settings put system screen_off_timeout 1800000
@@ -18,6 +24,16 @@ cleanup() {
 }
 trap cleanup EXIT
 source evidence/device.sh
-enroll_device
-drive_prompts &
+if enroll_device; then
+  drive_prompts &
+else
+  echo 'Device enrollment incomplete. Recording only the locked-wallet handoff.'
+  if _device_focus | grep -q 'fingerprint.ui.view.FingerprintEnrollmentActivity'; then
+    mkdir -p "$OUT/en/setup"
+    _device_adb exec-out screencap -p > "$OUT/en/setup/fingerprint-settings.png"
+  fi
+  _device_target || exit 1
+  _device_adb shell input keyevent KEYCODE_HOME
+  export DIAGNOSTIC=1
+fi
 node evidence/probe.mjs "$apk"

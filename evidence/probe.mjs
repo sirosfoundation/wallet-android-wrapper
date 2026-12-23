@@ -246,8 +246,8 @@ async function present(scenario,title) {
 try {
   start('setup');
   let prepared=false;
-  try {await providerStep('prepare','ready'); prepared=true;} catch(e) {console.log(e.message)}
-  try {await provision(prepared)}
+  if(!process.env.DIAGNOSTIC)try {await providerStep('prepare','ready'); prepared=true;} catch(e) {console.log(e.message)}
+  try {if(process.env.DIAGNOSTIC){await open();throw Error('Enrollment incomplete')}await provision(prepared)}
   catch(e) {
     console.log('Enrollment did not finish:',e.message.slice(0,90),focus().slice(-110));
     frame('setup-stop');report({status:'setup-incomplete'});
