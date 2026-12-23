@@ -17,7 +17,7 @@ for locale in el-GR pt-PT en-US sv-SE fi-FI; do
       test -f "$file" || continue
       case "$file" in
         *.png) cp "$file" "$RUNNER_TEMP/dc-picker/$locale-$(basename "$file")" ;;
-        *.txt) echo "$locale $(basename "$file") returned without a picker: $(cat "$file")" ;;
+        *.txt) test -f "${file%.txt}.png" || echo "$locale $(basename "$file") returned without a picker: $(cat "$file")" ;;
       esac
     done
   else

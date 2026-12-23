@@ -70,7 +70,11 @@ class DigitalPickerTest {
                 check(Settings.getDcApiCredentials().isEmpty())
                 val registry = OpenId4VpRegistry(entries.mapNotNull { it.sdJwt } + entries.mapNotNull { it.mDoc }, context.packageName)
                 withTimeout(60_000) { RegistryManager.create(context).registerCredentials(registry) }
-                for (name in requests.keys()) {
+                val cases = requests.keys().asSequence().toList()
+                // Play Services can cancel a second sheet while the previous dismissal animates.
+                // Retry a missing capture once, after the other requests have finished.
+                for (name in cases + cases) {
+                    if (File(dir, "$name.png").exists()) continue
                     val payload =
                         requests
                             .getJSONObject(name)
@@ -113,6 +117,7 @@ class DigitalPickerTest {
                     withTimeout(10_000) {
                         while (ui.rootInActiveWindow?.packageName != context.packageName) delay(250)
                     }
+                    delay(800)
                 }
                 check(File(dir, "single.png").exists()) { "No system credential picker" }
             }
