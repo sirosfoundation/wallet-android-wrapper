@@ -100,6 +100,10 @@ jobs:
             ./gradlew connectedCheck --stacktrace
             ${{ inputs.dc_picker && '-Pandroid.enableAdditionalTestOutput=true -Pandroid.testInstrumentationRunnerArguments.disposablePlay=yes -Pandroid.testInstrumentationRunnerArguments.class=org.siros.wwwallet.DigitalPickerTest' || '' }}
 
+      - name: Report picker test failure
+        if: failure() && inputs.dc_picker
+        run: grep -rh -m1 --include='TEST-*.xml' '<failure ' wrapper/build/outputs/androidTest-results/connected | cut -c1-400
+
       - name: Save synthetic Credential Manager capture
         if: inputs.dc_picker
         uses: actions/upload-artifact@v4

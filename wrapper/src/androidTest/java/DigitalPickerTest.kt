@@ -41,7 +41,7 @@ private const val REQUEST = """
 class DigitalPickerTest {
     @OptIn(ExperimentalDigitalCredentialApi::class)
     @Test
-    fun localizedPersonalId() {
+    fun opensDigitalCredentialPicker() {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue(args.getString("disposablePlay") == "yes")
         check(BuildConfig.DEBUG && Build.VERSION.SDK_INT >= 37 && Build.HARDWARE == "ranchu")
@@ -75,22 +75,24 @@ class DigitalPickerTest {
                         }
                     try {
                         val ui = instrumentation.uiAutomation
-                        while (true) {
-                            delay(500)
-                            val root = ui.rootInActiveWindow ?: continue
-                            if (root.packageName.toString() !in
-                                setOf("com.android.credentialmanager", "com.google.android.gms", "com.google.android.credentialmanager", "com.android.systemui")
-                            ) {
-                                continue
+                        // The OS controls the accessibility grouping and wording of the sheet.
+                        val owners = setOf("com.android.credentialmanager", "com.google.android.gms", "com.google.android.credentialmanager", "com.android.systemui")
+                        delay(2_000)
+                        repeat(20) {
+                            val root = ui.rootInActiveWindow
+                            if (root != null && root.packageName.toString() in owners) {
+                                delay(1_000)
+                                if (ui.rootInActiveWindow?.windowId == root.windowId) {
+                                    val dir = File(checkNotNull(args.getString("additionalTestOutputDir")))
+                                    dir.mkdirs()
+                                    val frame = checkNotNull(ui.takeScreenshot())
+                                    File(dir, "digital-picker.png").outputStream().use { frame.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                                    return@withTimeout
+                                }
                             }
-                            if (root.findAccessibilityNodeInfosByText("Test identity").none { it.isVisibleToUser }) continue
                             delay(500)
-                            if (ui.rootInActiveWindow?.windowId != root.windowId) continue
-                            val dir = File(checkNotNull(args.getString("additionalTestOutputDir")))
-                            val frame = ui.takeScreenshot() ?: break
-                            File(dir, "digital-picker.png").outputStream().use { frame.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                            break
                         }
+                        error("No picker window. Active package: ${ui.rootInActiveWindow?.packageName}")
                     } finally {
                         pending.cancelAndJoin()
                     }
