@@ -31,7 +31,7 @@ chmod 644 roots.pem pdp.yaml
 docker run -d --rm -p 127.0.0.1:27406:27017 mongo:7.0 --quiet >/dev/null
 docker run -d --rm -p 127.0.0.1:16409:6001 -v "$out/roots.pem:/roots.pem:ro" -v "$out/pdp.yaml:/pdp.yaml:ro" \
   ghcr.io/sirosfoundation/go-trust@sha256:78255cc0c2da9c148346a6d2517dc27ed9ddee66bc797e3da32a7f179189ff64 --config /pdp.yaml >/dev/null
-curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:16409/healthz >/dev/null
+curl -fsS --retry 20 --retry-all-errors --retry-delay 1 --max-time 3 http://127.0.0.1:16409/healthz >/dev/null
 cd "$source_root/siros-vc"
 export VC_CONFIG_YAML="$out/config.yaml"
 chmod +x bin/vc_verifier-nymv2
