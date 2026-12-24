@@ -20,7 +20,17 @@ async function vc(path, body) {
 }
 
 export async function createRequest(scenario, origin) {
-  const dcql_query = structuredClone(requests[scenario.replace(/-refused$/, '')].dcql_query);
+  const combination = {
+    'zkp-both-id': ['zkp-both','single'],
+    'zkp-window': ['zkp-both'],
+    'zkp-mixed-mdoc': ['zkp-nym','age-claim','single'],
+  }[scenario];
+  const dcql_query = structuredClone(combination
+    ? {credentials:combination.flatMap(id=>requests[id].dcql_query.credentials)}
+    : requests[scenario.replace(/-refused$/, '')].dcql_query);
+  if(scenario==='zkp-window') {
+    dcql_query.credentials[0]._req.find(item=>item.fn_id==='age_check').params={ge:'1980-01-01',le:'2000-12-31'};
+  }
   const queries = dcql_query.credentials;
   for (const q of queries) if (q.id === 'account') q.meta.vct_values=['https://issuer.bank.example/credentials/account/1.0'];
   const payment = scenario.includes('payment') ? {credential_id:'sca', currency:'EUR', amount:'129.95',
@@ -74,11 +84,18 @@ export async function createRequest(scenario, origin) {
     const {credential_data: rows} = await (await vc('/ui/result?response_code='+encodeURIComponent(code))).json();
     assert.deepEqual(rows.map(r=>r.scope).sort(),queries.map(q=>q.id).sort());
     const fields=[];
-    let hasPseudonym;
+    let hasPseudonym, proof;
     for (const q of queries) {
       const row = rows.find(r=>r.scope===q.id);
       const claims=Object.fromEntries(row.claims.map(c=>[c.claim_name,c.value]));
       if (q.format==='zkp_req') {
+        if(combination){
+          assert.equal(claims.proof_system,'longfellow-libzk-v2-compact-experimental');
+          assert.equal(claims.circuit_id,'urn:circuits:sha256:b2cf49f1575fdee4abb06eb03434cd88cb8651f6ad867aaa6a1f815e5b0b9189');
+          const age=q._req.some(f=>f.fn_id==='age_check');
+          assert.deepEqual(Object.keys(claims).sort(),[...(age?['age_check']:[]),'circuit_id','nym','proof_system','proof_time']);
+          proof={age,pseudonym:true,circuit:claims.circuit_id};
+        }
         assert.match(claims.proof_system,/^longfellow-libzk-v2-/);
         hasPseudonym=q._req.some(f=>f.fn_id==='pseudonym');
         assert.equal(!!claims.nym,hasPseudonym);
@@ -93,7 +110,7 @@ export async function createRequest(scenario, origin) {
         }
       }
     }
-    return {verified:true,scenario,verifier:'siros-vc',fields,hasPseudonym,paymentAccepted:!!payment,actionAccepted:!!login_risk};
+    return {verified:true,scenario,verifier:'siros-vc',fields,hasPseudonym,proof,paymentAccepted:!!payment,actionAccepted:!!login_risk};
   }
   return {request,verify};
 }

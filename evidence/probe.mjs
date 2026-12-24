@@ -252,6 +252,10 @@ async function respond(scenario) {
     reviewed=true;
     if(!strong) {
       assert.equal(action,'share');
+      if(scenario==='zkp-window'){
+        const text=await evaluate('document.body.innerText');
+        assert.ok(text.includes('1980-01-01') && text.includes('2000-12-31') && text.includes('Pseudonym'));
+      }
       await usePasskey(consent,'disclosure');
     } else {
       assert.equal(action,'confirm');
@@ -389,7 +393,7 @@ async function present(scenario,title,retry=false) {
   if(!site)frame('result');
   report(result);
   if(site && (result.verified || result.status==='refused') && !['payment','payment-multi','sca','zkp-nym-payment'].includes(scenario)){
-    assert.equal(reviewed,false,'Unexpected duplicate disclosure review');
+    assert.equal(reviewed,scenario==='zkp-window','Check the disclosure shown by Credential Manager');
     const events=readFileSync(dir+'/android-prompts.log','utf8').trim().split('\n');
     assert.equal(events.length,1);assert.match(events[0],/biometric prompt observed/);
   }
@@ -404,11 +408,15 @@ try {
   const scenarios = {single:'Identity check',payment:'Payment',multi:'Identity and bank account',
     'payment-multi':'Payment and identity',sca:'Address change','age-claim':'Age check',
     'zkp-nym':'Pseudonym','zkp-age':'Prove 18 or over','zkp-both':'Pseudonym and 18 or over',
+    'zkp-both-id':'Pseudonym, age 18+ and given name',
+    'zkp-window':'Pseudonym and birthdate interval',
+    'zkp-mixed-mdoc':'Pseudonym, signed age and given name',
     'zkp-age-id':'Age and identity','zkp-nym-id':'Pseudonym and identity',
     'zkp-nym-bank':'Pseudonym and account','zkp-nym-payment':'Pseudonym and payment',
     'zkp-age-control':'Prove age 13–17','zkp-both-control':'Pseudonym and age 13–17',
     'zkp-age-refused':'Prove 18 or over','zkp-both-refused':'Pseudonym and 18 or over'};
   const names={
+    'site-labels':['zkp-both-id'], 'site-window':['zkp-window'], 'site-formats':['zkp-mixed-mdoc'],
     'site-payments':['zkp-nym-payment','payment','payment-multi'],
     'site-other':['zkp-age-id','zkp-nym-bank'],
     'site-teen-all':['zkp-age-refused','zkp-both-refused','zkp-age-control','zkp-both-control'],
