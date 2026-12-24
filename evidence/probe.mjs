@@ -266,8 +266,16 @@ async function present(scenario,title,retry=false) {
   let page,tab,watch;
   if(site){
     page=await site.open(scenario,title);
-    console.log('Starting Chrome',shell('am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.android.chrome').slice(0,200));
-    await waitUntil('Chrome',chrome,24000);
+    for(let i=0;i<3 && !chrome();++i){
+      if(i){
+        shell('input keyevent KEYCODE_HOME');
+        await wait(1400);
+      }
+      console.log('Opening Chrome',shell('am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.android.chrome').slice(0,360));
+      await wait(2200);
+      console.log("Before request",focus().slice(0,130));
+    }
+    await waitUntil('Chrome',chrome,12000);
     await wait(900);
     await navigateVerifier(page.url);
     await waitUntil('secure verifier',()=>page.ready && chrome(),40000);
@@ -330,13 +338,22 @@ async function present(scenario,title,retry=false) {
     await waitUntil('original visible Chrome verifier',()=>page.shown && chrome(),24000);
     await wait(1000);
     assert.ok(connected && page.result && chrome());
-    assert.equal(await chromeCheck(tab),result.status);
+    console.log("Server verdict",result.status, result.code||'');
+    let documentState=await chromeCheck(tab);
+    assert.equal(documentState.status,result.status);
+    frame('result');
+    if(!documentState.domFocus){
+      await wait(6500);
+      documentState=await chromeCheck(tab);
+      assert.equal(documentState.status,result.status);
+    }
+    assert.ok(chrome() && shell('dumpsys activity activities | grep -E "topResumedActivity=|mResumedActivity:|ResumedActivity:|Resumed:|ResumedActivity=" || true').includes('com.android.chrome/'),'Chrome not resumed');
     const walletClosed=!shell('dumpsys activity activities | grep -E "Hist +#.*org.siros.wwwallet.MainActivity" || true');
     assert.ok(walletClosed,'Wallet still open after return');
-    result={...result,walletClosed,website:new URL(page.url).origin,originalDocument:true,foreground:true};
+    result={...result,domFocus:documentState.domFocus,walletClosed,website:new URL(page.url).origin,originalDocument:true,foreground:true};
     console.log('Original Chrome document visible in foreground',result.status,result.code||'');
   }
-  frame('result');
+  if(!site)frame('result');
   report(result);
   return !!result.verified || result.error==='access_denied' && scenario.endsWith('-refused');
 }
@@ -354,6 +371,7 @@ try {
     'zkp-age-control':'Prove age 13–17','zkp-both-control':'Pseudonym and age 13–17',
     'zkp-age-refused':'Prove 18 or over','zkp-both-refused':'Pseudonym and 18 or over'};
   const names={
+    'site-age':['zkp-age'],'site-nym':['zkp-nym'],'site-payment-multi':['payment-multi'], 'site-nym-id':['zkp-nym-id'],
     site:['single'], 'site-payment':['payment'], 'site-multi':['multi'], 'site-sca':['sca'],
     base:['multi','sca','age-claim','payment-multi'],
     proof:['zkp-age','zkp-nym','zkp-both','zkp-age-id','zkp-nym-id','zkp-nym-bank','zkp-nym-payment'],

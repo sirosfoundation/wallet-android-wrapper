@@ -43,7 +43,8 @@ async function inTab(url, action) {
       const output = document.querySelector('output');
       const rect = button?.getBoundingClientRect();
       return {
-        trusted: window.isSecureContext && window === top && document.hasFocus() && document.visibilityState === 'visible',
+        trusted: window.isSecureContext && window === top && document.visibilityState === 'visible',
+        domFocus:document.hasFocus(),
         digital: typeof DigitalCredential === 'function',
         enabled: !!button && !button.disabled && !button.hidden && rect.height > 0,
         left: rect?.left + rect?.width/2, top: rect?.top + rect?.height/2,
@@ -78,7 +79,7 @@ export async function navigateVerifier(url) {
 }
 export function chromeClick(url) {
   return inTab(url, async (tab, state, send) => {
-    assert.ok(state.enabled && state.digital, 'Digital Credentials API or the request button unavailable');
+    assert.ok(state.domFocus && state.enabled && state.digital, 'Digital Credentials API or the request button unavailable');
     const driver = fileURLToPath(new URL('./chrome.py',import.meta.url));
     const tapped = execFileSync('python3',[driver,'request'],{encoding:'utf8',timeout:25000}).trim();
     if (tapped !== 'tapped') {
@@ -95,6 +96,7 @@ export function chromeCheck(tab) {
   return inTab(tab.url, (current, state) => {
     assert.ok(tab.id === current.id && tab.loaderId === current.loaderId, 'Verifier tab or document changed');
     assert.ok(state.status, 'No visible result on the verifier page');
-    return state.status;
+    console.log("Same visible document and tab. Chrome content focus:",state.domFocus);
+    return {status:state.status,domFocus:state.domFocus};
   });
 }
