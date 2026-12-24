@@ -293,9 +293,9 @@ async function present(scenario,title,retry=false) {
       console.log('Opening Chrome',shell('am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.android.chrome').slice(0,360));
       await wait(2200);
       console.log("Before request",focus().slice(0,130));
+      if(chrome())await wait(6000);
     }
     await waitUntil('Chrome',chrome,12000);
-    await wait(6500);
     assert.ok(chrome(),'Chrome stopped before opening the website');
     await navigateVerifier(page.url);
     await waitUntil('secure verifier',()=>page.ready && chrome(),40000);
@@ -338,7 +338,8 @@ async function present(scenario,title,retry=false) {
     console.log('Direct system prompt after the picker');
     await wait(4600);
     if(!result && on('Main') && scenario.startsWith('zkp-'))frame('processing');
-    if(!scenario.endsWith('-refused'))await waitUntil('the website response',()=>result,scenario.startsWith('zkp-') ? 290000 : 90000);
+    if(scenario.endsWith('-refused'))await wait(9500);
+    else await waitUntil('the website response',()=>result,scenario.startsWith('zkp-') ? 290000 : 90000);
   }
   if(!result) {
     await attach();
@@ -387,8 +388,8 @@ async function present(scenario,title,retry=false) {
   }
   if(!site)frame('result');
   report(result);
-  if(site && result.verified && scenario==='single'){
-    assert.equal(reviewed,false,'Unexpected duplicate name review');
+  if(site && (result.verified || result.status==='refused') && !['payment','payment-multi','sca','zkp-nym-payment'].includes(scenario)){
+    assert.equal(reviewed,false,'Unexpected duplicate disclosure review');
     const events=readFileSync(dir+'/android-prompts.log','utf8').trim().split('\n');
     assert.equal(events.length,1);assert.match(events[0],/biometric prompt observed/);
   }
