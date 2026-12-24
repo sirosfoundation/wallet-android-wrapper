@@ -25,8 +25,8 @@ export async function createRequest(scenario, origin) {
   for (const q of queries) if (q.id === 'account') q.meta.vct_values=['https://issuer.bank.example/credentials/account/1.0'];
   const payment = scenario.includes('payment') ? {credential_id:'sca', currency:'EUR', amount:'129.95',
     payee_name:'Example Merchant B.V.', payee_id:'NL-KVK-12345678'} : undefined;
-  assert.notEqual(scenario,'sca','The VC payment API cannot generate an address change');
-  const start = await (await vc('/ui/interaction', JSON.stringify({dcql_query, payment}))).json();
+  const login_risk = scenario==='sca' ? {credential_id:'sca',service:'Example Bank Online Banking',action:'Update postal address'} : undefined;
+  const start = await (await vc('/ui/interaction', JSON.stringify({dcql_query, payment, login_risk}))).json();
   const link = new URL(start.dc_api_authorization_request);
   const address = new URL(link.searchParams.get('request_uri'));
   assert.equal(address.origin, origin);
@@ -37,7 +37,15 @@ export async function createRequest(scenario, origin) {
   assert.equal(payload.client_id, 'x509_san_dns:localhost');
   assert.deepEqual(payload.expected_origins,[origin]);
   assert.deepEqual(payload.dcql_query, dcql_query);
-  assert.equal(payload.transaction_data?.length ?? 0, payment ? 1 : 0);
+  assert.equal(payload.transaction_data?.length ?? 0, payment || login_risk ? 1 : 0);
+  if (login_risk) {
+    const tx=JSON.parse(Buffer.from(payload.transaction_data[0],'base64url'));
+    assert.equal(tx.type,'urn:eudi:sca:login_risk_transaction:1');
+    assert.deepEqual(tx.credential_ids,['sca']);
+    assert.ok(tx.payload.transaction_id);
+    assert.equal(tx.payload.action,login_risk.action);
+    assert.equal(tx.payload.service,login_risk.service);
+  }
   const protocol = 'openid4vp-v1-signed';
   const request = {requests:[{protocol, data:{request:jar}}]};
   async function verify({protocol:returned, data}) {
@@ -77,7 +85,7 @@ export async function createRequest(scenario, origin) {
         assert.equal(claims.age_check===true,q._req.some(f=>f.fn_id==='age_check'));
       } else {
         for(const c of q.claims){
-          const field=c.path.at(-1), expected={given_name:'Erika',iban:'NL91ABNA0417164300',age_over_18:true}[field];
+          const field=c.path.at(-1), expected={given_name:'Erika',iban:'NL91ABNA0417164300',user_id:'erika-01',age_over_18:true}[field];
           assert.notEqual(expected,undefined);
           const name=q.format==='mso_mdoc' ? c.path.join('.') : field;
           assert.equal(claims[name],expected);
@@ -85,7 +93,7 @@ export async function createRequest(scenario, origin) {
         }
       }
     }
-    return {verified:true,scenario,verifier:'siros-vc',fields,hasPseudonym,paymentAccepted:!!payment};
+    return {verified:true,scenario,verifier:'siros-vc',fields,hasPseudonym,paymentAccepted:!!payment,actionAccepted:!!login_risk};
   }
   return {request,verify};
 }

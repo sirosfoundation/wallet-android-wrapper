@@ -70,7 +70,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: sirosfoundation/wallet-frontend
-          ref: c0fb8470fa714690627846a9a9e7f15b490b17b4
+          ref: fc0fc8866dd0734ece5b6dcaf5860f1787a13c4d
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
@@ -102,7 +102,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: Wicpar/siros-vc
-          ref: 33cd6c91979ce83bd4473f073835cfe5d293b111
+          ref: cf087044a7b84e296bb429d7f978f301b21f80a8
           persist-credentials: false
       - uses: actions/setup-go@v6
         with:
@@ -125,7 +125,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ inputs.reason == 'vc-followup' && fromJSON('["site-mdoc","site-teen-both","site-nym-payment","site-nym","site-age-id"]') || inputs.reason == 'vc-independent' && fromJSON('["site-payment","site-payment-multi","site","site-multi","site-both","site-mdoc","site-age","site-nym-id","site-nym-bank","site-teen-age-refused","site-teen-both-refused","site-teen-age","site-teen-both"]') || fromJSON('["single"]') }}
+        suite: ${{ inputs.reason == 'vc-sca' && fromJSON('["site-sca","site-nym-payment"]') || inputs.reason == 'vc-followup' && fromJSON('["site-mdoc","site-teen-both","site-nym-payment","site-nym","site-age-id"]') || inputs.reason == 'vc-independent' && fromJSON('["site-payment","site-payment-multi","site","site-multi","site-both","site-mdoc","site-age","site-nym-id","site-nym-bank","site-teen-age-refused","site-teen-both-refused","site-teen-age","site-teen-both"]') || fromJSON('["single"]') }}
     env:
       SUITE: ${{ matrix.suite == 'single' && inputs.reason || matrix.suite }}
       CORE: ${{ github.workspace }}/core
@@ -179,7 +179,7 @@ jobs:
         with:
           path: frontend
           repository: sirosfoundation/wallet-frontend
-          ref: c0fb8470fa714690627846a9a9e7f15b490b17b4
+          ref: fc0fc8866dd0734ece5b6dcaf5860f1787a13c4d
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
@@ -220,7 +220,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: Wicpar/siros-vc
-          ref: 33cd6c91979ce83bd4473f073835cfe5d293b111
+          ref: cf087044a7b84e296bb429d7f978f301b21f80a8
           path: siros-vc
           persist-credentials: false
           sparse-checkout: |

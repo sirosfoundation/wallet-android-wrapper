@@ -82,3 +82,4 @@ verifier:
     enable: true
     sca_vct_values:
     - https://issuer.bank.example/credentials/sca/iban/1.0
+    - https://issuer.bank.example/credentials/sca/user/1.0
