@@ -15,6 +15,17 @@ plugins {
 val faceTecToken = envOrDefault("FACETEC_API_BEARER_TOKEN", "")
 val includeFaceTec = faceTecToken.isNotBlank()
 
+val pickerDir = layout.buildDirectory.dir("generated/sirosPicker")
+val buildPicker =
+    tasks.register<Exec>("buildPicker") {
+        inputs.file("build-picker.sh")
+        outputs.dir(pickerDir)
+        commandLine("bash", "build-picker.sh", pickerDir.get().asFile)
+    }
+
+tasks.named("preBuild") { dependsOn(buildPicker) }
+tasks.matching { it.name.startsWith("runKtlint") }.configureEach { mustRunAfter(buildPicker) }
+
 android {
     namespace = "org.siros.wwwallet"
     compileSdk = 37
@@ -43,6 +54,10 @@ android {
 
     sourceSets {
         getByName("main") {
+            val picker = pickerDir.get().asFile
+            kotlin.directories.add(picker.resolve("kotlin").path)
+            assets.directories.add(picker.resolve("assets").path)
+            jniLibs.directories.add(picker.resolve("jni").path)
             if (includeFaceTec) {
                 kotlin.directories.add("src/facetec/java")
             }
@@ -173,8 +188,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.fragment)
-    implementation(libs.androidx.registry.digitalcredentials.openid)
-    implementation(libs.androidx.registry.digitalcredentials.sdjwtvc)
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
@@ -192,6 +205,7 @@ dependencies {
     implementation(libs.cbor)
     implementation(libs.cose)
     implementation(libs.kotlinx.serialization)
+    implementation(libs.moshi)
 
     if (includeFaceTec) {
         implementation(libs.facetec.sdk)
@@ -201,7 +215,6 @@ dependencies {
     implementation(libs.playservices.identity.credentials)
     implementation(libs.androidx.registry.provider)
     implementation(libs.androidx.registry.provider.play.services)
-    implementation(libs.androidx.registry.digitalcredentials.mdoc)
 
     testImplementation(libs.junit)
     testImplementation(libs.test.json)
@@ -218,6 +231,7 @@ dependencies {
 }
 
 configure<org.jlleitschuh.gradle.ktlint.KtlintExtension> {
+    filter { exclude("**/engine_adapter_sdk.kt") }
     verbose.set(true)
     android.set(true)
 

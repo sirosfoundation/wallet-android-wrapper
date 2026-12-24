@@ -68,9 +68,18 @@ class StartUpTest {
                         // add syntax exception handler
                         webView.evaluateJavascript("err = '';window.onerror = (e) => err += String(e);") {}
 
-                        // execute snipped injection, and catch errors
                         webView.evaluateJavascript(
-                            "try {\n${injectionSnippet.code}\n} catch (e) {\nerr += 'Exception: ' + JSON.stringify(e);\n}",
+                            """
+                            try {
+                                ${injectionSnippet.code}
+                                const bridge = window.$JAVASCRIPT_BRIDGE_NAME
+                                if (bridge.getDcApiRequest('stale') != null) throw Error('Read a stale request')
+                                if (bridge.sendDcApiResponseForRequest('stale', '', 'cancelled') !== false) throw Error('Accepted a stale reply')
+                                for (const name of ['proximityStart', 'proximityStop', 'onProximityRequest']) {
+                                    if (typeof bridge[name] !== 'function') throw Error('Missing ' + name)
+                                }
+                            } catch (e) { err += String(e) }
+                            """.trimIndent(),
                         ) {}
 
                         webView.evaluateJavascript("err") {

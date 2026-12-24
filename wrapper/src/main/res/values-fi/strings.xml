@@ -27,4 +27,10 @@
     <string name="photo_id_match_refused_chip_photo_mismatch">Kasvosi eivät vastanneet asiakirjasi siruun tallennettua kuvaa, joten todistusta ei myönnetty. Yritä uudelleen tai käytä toista henkilöllisyysasiakirjaa.</string>
     <string name="photo_id_match_refused_other">Henkilöllisyyttäsi ei voitu vahvistaa, joten todistusta ei myönnetty. Yritä uudelleen.</string>
     <string name="photo_id_match_ok">OK</string>
+
+    <string name="confirm_screen_lock">Vahvista näytön lukituksella</string>
+    <string name="confirm_biometrics">Vahvista biometrisesti</string>
+    <string name="review_wallet">Tarkista tiedot lompakossa</string>
+    <string name="share_with">Jaa kohteeseen %1$s</string>
+    <string name="unregistered_requester">Pyytäjällä ei ole rekisteröintivarmennetta.</string>
 </resources>

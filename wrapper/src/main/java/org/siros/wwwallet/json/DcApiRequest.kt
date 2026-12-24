@@ -1,20 +1,96 @@
 package org.siros.wwwallet.json
 
 import android.net.Uri
+import androidx.credentials.registry.provider.SelectedCredential
+import com.squareup.moshi.JsonReader
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import okio.Buffer
+import uniffi.engine_adapter_sdk.PickerSlot
 
-@Serializable
-data class DcApiRequests(
-    val requests: List<DcApiRequest>,
-)
-
-@Serializable
-data class DcApiRequest(
-    val data: DcApiRequestData,
+internal data class DcApiRequest(
+    val data: String,
     val protocol: String,
+    val selection: List<PickerSlot>? = null,
+    val shown: JsonArray? = null,
 )
+
+// Matcher metadata identifies the request, never consent. Legacy pickers can omit the
+// index only if there is exactly one request.
+internal fun selectedDcApiRequest(
+    json: String,
+    selected: List<SelectedCredential>,
+): DcApiRequest? {
+    val indices = selected.map { it.metadata?.let(::requestIndex) }.distinct()
+    if (indices.size != 1) return null
+    val index = indices.single()
+    return JsonReader.of(Buffer().writeUtf8(json)).use { reader ->
+        var result: DcApiRequest? = null
+        var count = 0
+        reader.fields { name ->
+            if (name == "requests") {
+                reader.beginArray()
+                while (reader.hasNext()) {
+                    if (count == (index ?: 0)) result = reader.request() else reader.skipValue()
+                    count++
+                }
+                reader.endArray()
+            } else {
+                reader.skipValue()
+            }
+        }
+        require(reader.peek() == JsonReader.Token.END_DOCUMENT)
+        if (index == null && count != 1) null else result
+    }
+}
+
+private fun requestIndex(json: String): Int? =
+    JsonReader.of(Buffer().writeUtf8(json)).use { reader ->
+        var index: Int? = null
+        reader.fields { name ->
+            if (name == "dc_request_index") {
+                require(reader.peek() == JsonReader.Token.NUMBER)
+                index = reader.nextString().toInt()
+            } else {
+                reader.skipValue()
+            }
+        }
+        require(reader.peek() == JsonReader.Token.END_DOCUMENT)
+        index
+    }
+
+private fun JsonReader.request(): DcApiRequest {
+    var data: String? = null
+    var protocol: String? = null
+    fields { name ->
+        when (name) {
+            "data" -> {
+                require(peek() == JsonReader.Token.BEGIN_OBJECT)
+                // Preserve the exact data text, including any duplicate members the wallet must reject.
+                data = nextSource().use { it.readUtf8() }
+            }
+            "protocol" -> {
+                require(peek() == JsonReader.Token.STRING)
+                protocol = nextString()
+            }
+            else -> skipValue()
+        }
+    }
+    return DcApiRequest(requireNotNull(data), requireNotNull(protocol))
+}
+
+private inline fun JsonReader.fields(read: (String) -> Unit) {
+    val names = mutableSetOf<String>()
+    beginObject()
+    while (hasNext()) {
+        val name = nextName()
+        require(names.add(name)) { "Duplicate DC API envelope field" }
+        read(name)
+    }
+    endObject()
+}
 
 @Serializable
 data class DcApiRequestData(

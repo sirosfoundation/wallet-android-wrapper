@@ -1,8 +1,10 @@
 package org.siros.wwwallet.webkit
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import androidx.core.net.toUri
 import androidx.webkit.WebResourceErrorCompat
 import androidx.webkit.WebViewClientCompat
 import androidx.webkit.WebViewFeature
@@ -31,9 +33,29 @@ class WalletWebViewClient(
             return true
         }
 
-        activity.vm.updateCurrentUrl(request.url)
-
         return false
+    }
+
+    override fun doUpdateVisitedHistory(
+        view: WebView,
+        url: String,
+        isReload: Boolean,
+    ) {
+        super.doUpdateVisitedHistory(view, url, isReload)
+        // This also observes loadUrl and the wallet's pushState navigations.
+        activity.vm.updateCurrentUrl(url.toUri())
+    }
+
+    override fun onPageStarted(
+        view: WebView,
+        url: String,
+        favicon: Bitmap?,
+    ) {
+        super.onPageStarted(view, url, favicon)
+        activity.authentication.cancel()
+        activity.walletBridge?.stopProximity()
+        // The legacy wallet removes the query from history before sending its reply.
+        activity.dcApi.legacyPage(url.toUri().takeIf { it.isHierarchical }?.getQueryParameter("request_id"))
     }
 
     override fun onPageCommitVisible(

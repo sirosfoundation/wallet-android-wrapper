@@ -27,4 +27,10 @@
     <string name="photo_id_match_refused_chip_photo_mismatch">Ditt ansikte stämde inte med fotot som är lagrat i dokumentets chip, så inget intyg utfärdades. Försök igen eller använd en annan identitetshandling.</string>
     <string name="photo_id_match_refused_other">Din identitet kunde inte verifieras, så inget intyg utfärdades. Försök igen.</string>
     <string name="photo_id_match_ok">OK</string>
+
+    <string name="confirm_screen_lock">Bekräfta med skärmlåset</string>
+    <string name="confirm_biometrics">Bekräfta med biometri</string>
+    <string name="review_wallet">Granska uppgifterna i plånboken</string>
+    <string name="share_with">Dela med %1$s</string>
+    <string name="unregistered_requester">Begäraren saknar registreringscertifikat.</string>
 </resources>

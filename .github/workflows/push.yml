@@ -10,6 +10,11 @@ on:
       - '**'
   workflow_dispatch:
     inputs:
+      dc_picker:
+        description: Check Android Credential Manager and capture its synthetic test sheet on a fresh Play emulator
+        required: false
+        type: boolean
+        default: false
       reason:
         description: Why did you trigger this workflow run manually?
         required: true
@@ -89,4 +94,16 @@ jobs:
         with:
           api-level: ${{ env.ANDROID_TARGET_SDK }}
           arch: x86_64
-          script: ./gradlew connectedCheck --stacktrace
+          target: ${{ inputs.dc_picker && 'google_apis_playstore' || 'default' }}
+          system-image-api-level: ${{ inputs.dc_picker && '37.2' || env.ANDROID_TARGET_SDK }}
+          profile: ${{ inputs.dc_picker && 'pixel_7' || '' }}
+          script: ${{ inputs.dc_picker && 'bash wrapper/src/androidTest/check-picker.sh' || './gradlew connectedCheck --stacktrace' }}
+
+      - name: Save synthetic Credential Manager capture
+        if: always() && inputs.dc_picker
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-credential-manager
+          path: ${{ runner.temp }}/dc-picker/*.png
+          if-no-files-found: error
+          retention-days: 1

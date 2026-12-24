@@ -1,7 +1,9 @@
 package org.siros.wwwallet
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -38,10 +40,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.net.toUri
 import androidx.credentials.DigitalCredential
 import androidx.credentials.ExperimentalDigitalCredentialApi
 import androidx.credentials.GetCredentialResponse
 import androidx.credentials.GetDigitalCredentialOption
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.GetCredentialUnknownException
 import androidx.credentials.provider.PendingIntentHandler
 import androidx.credentials.provider.ProviderGetCredentialRequest
@@ -50,17 +55,24 @@ import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import org.siros.wwwallet.bridging.DebugMenuHandler
+import org.siros.wwwallet.bridging.PendingDcApiRequest
+import org.siros.wwwallet.bridging.StrongAuthentication
 import org.siros.wwwallet.bridging.WalletJsBridge
+import org.siros.wwwallet.bridging.resolveDcApiSelection
 import org.siros.wwwallet.credentials.AndroidContainer
 import org.siros.wwwallet.credentials.YubicoContainer
 import org.siros.wwwallet.facetec.FaceTecManager
 import org.siros.wwwallet.facetec.FaceTecProvider
-import org.siros.wwwallet.json.DcApiRequests
+import org.siros.wwwallet.json.DcApiRequestData
+import org.siros.wwwallet.proximity.ProximityBridge
 import org.siros.wwwallet.util.ShakeDetector
 import org.siros.wwwallet.webkit.WalletWebChromeClient
 import org.siros.wwwallet.webkit.WalletWebViewClient
@@ -70,6 +82,16 @@ import java.lang.ref.WeakReference
 import java.security.MessageDigest
 
 class MainActivity : ComponentActivity() {
+    private companion object {
+        const val GET_CREDENTIAL = "androidx.credentials.registry.provider.action.GET_CREDENTIAL"
+        var wallet = WeakReference<MainActivity>(null)
+    }
+
+    // Android can create a separate activity for a result even with singleTask.
+    // Keep that result channel, but navigate the single existing wallet WebView.
+    private var resultActivity: MainActivity? = null
+    private var pendingReturn: Pair<String, CompletableDeferred<Unit>>? = null
+
     val vm: MainViewModel by viewModels<MainViewModel>()
 
     private val photoIdMatchLauncher =
@@ -89,8 +111,33 @@ class MainActivity : ComponentActivity() {
     private val webChromeClient: WebChromeClient = WalletWebChromeClient(this)
 
     private lateinit var shakeDetector: ShakeDetector
+    internal var walletBridge: WalletJsBridge? = null
+        private set
 
-    private var lastCredentialRequest: ProviderGetCredentialRequest? = null
+    private var bluetoothGrant: CompletableDeferred<Map<String, Boolean>>? = null
+    private val bluetoothLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+            bluetoothGrant?.complete(result)
+            bluetoothGrant = null
+        }
+
+    private suspend fun requestBluetooth(mode: ProximityBridge.Mode): Boolean {
+        val role = if (mode == ProximityBridge.Mode.CENTRAL) Manifest.permission.BLUETOOTH_SCAN else Manifest.permission.BLUETOOTH_ADVERTISE
+        val grant =
+            bluetoothGrant ?: CompletableDeferred<Map<String, Boolean>>().also {
+                bluetoothGrant = it
+                bluetoothLauncher.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT, role))
+            }
+        val granted = grant.await()
+        return granted[Manifest.permission.BLUETOOTH_CONNECT] == true && granted[role] == true
+    }
+
+    internal val dcApi = PendingDcApiRequest<ProviderGetCredentialRequest>()
+    internal val authentication = StrongAuthentication(this)
+    private val legacyJson = Json { ignoreUnknownKeys = true }
+
+    @Volatile
+    private var enqueueJob: Job? = null
 
     @OptIn(ExperimentalDigitalCredentialApi::class)
     private val javascriptInterfaceCreator: (WebView) -> WalletJsBridge = { webView ->
@@ -112,26 +159,43 @@ class MainActivity : ComponentActivity() {
                     { vm.copyToClipboard(it) },
                 ),
                 {
+                    webView.url?.let { vm.updateCurrentUrl(it.toUri()) }
                     FaceTecProvider.getManager().startPhotoIdMatch(this, photoIdMatchLauncher)
                 },
-                { responseJson, error ->
-                    val request = lastCredentialRequest
-                    lastCredentialRequest = null
+                ::requestBluetooth,
+                dcApi::read,
+                { id -> pendingReturn?.takeIf { it.first == id }?.second?.complete(Unit) },
+                { requestId, responseJson, error ->
+                    val job = enqueueJob
+                    val request = dcApi.take(requestId) ?: return@WalletJsBridge false
+                    lifecycleScope.launch {
+                        if (enqueueJob !== job) return@launch
+                        if (responseJson.isNullOrBlank()) {
+                            finishWithException(if (error == "cancelled") GetCredentialCancellationException() else GetCredentialUnknownException("server_error"))
+                            return@launch
+                        }
 
-                    if (responseJson == null || request == null) {
-                        finishWithException(error ?: getString(R.string.error_unknown))
-                        return@WalletJsBridge
+                        val response = GetCredentialResponse(DigitalCredential(responseJson))
+                        val resultData = Intent()
+                        PendingIntentHandler.setGetCredentialResponse(resultData, response, request)
+                        // The SDK saves encrypted history after handing off the response.
+                        // Keep the WebView alive until that one request completes. Older
+                        // bundles without a completion callback must still return.
+                        if (requestId != null) {
+                            val saved = CompletableDeferred<Unit>()
+                            pendingReturn = requestId to saved
+                            withTimeoutOrNull(8_000) { saved.await() }
+                            if (pendingReturn?.second !== saved || enqueueJob !== job) return@launch
+                            pendingReturn = null
+                        }
+                        returnCredential(resultData)
                     }
-
-                    val response = GetCredentialResponse(DigitalCredential(responseJson))
-                    val resultData = Intent()
-                    PendingIntentHandler.setGetCredentialResponse(resultData, response, request)
-                    setResult(RESULT_OK, resultData)
-
-                    finish()
+                    true
                 },
             )
 
+        authentication.attach(webView)
+        walletBridge = bridge
         // Avoid circular reference.
         val weakBridge = WeakReference(bridge)
 
@@ -144,19 +208,42 @@ class MainActivity : ComponentActivity() {
         bridge
     }
 
+    private val handlingCredential: Boolean
+        get() = resultActivity != null || dcApi.activeId() != null || pendingReturn != null || intent.action == GET_CREDENTIAL
+
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val owner = wallet.get()?.takeUnless { it.isFinishing || it.isDestroyed }
+        if (intent.action == GET_CREDENTIAL && owner != null) {
+            val task = getSystemService(ActivityManager::class.java)?.appTasks?.firstOrNull { it.taskInfo?.taskId == owner.taskId }
+            if (task == null || owner.taskId == taskId || owner.handlingCredential) {
+                finishWithException(GetCredentialCancellationException())
+                return
+            }
+            try {
+                task.moveToFront()
+            } catch (_: SecurityException) {
+                finishWithException()
+                return
+            }
+            owner.handleIntent(intent, this)
+            return
+        }
+        wallet = WeakReference(this)
         vm.activity = this // 👀 (NFC)
 
         onBackPressedDispatcher.addCallback(
             owner = this,
-        ) { vm.onBackPressed() }
+        ) {
+            if (pendingReturn != null) return@addCallback
+            if (handlingCredential) finishWithException(GetCredentialCancellationException()) else vm.onBackPressed()
+        }
 
         handleIntent(intent)
 
         vm.openedFromShortcut(intent.identifier)
-
-        super.onCreate(savedInstanceState)
 
         setContent {
             MaterialTheme(
@@ -221,11 +308,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-
+        setIntent(intent)
         handleIntent(intent)
     }
 
     override fun onDestroy() {
+        val owner = wallet.get()
+        if (owner === this) wallet.clear()
+        if (owner?.resultActivity === this) owner.cancelRequest()
+        cancelRequest()
+        walletBridge?.close()
+        walletBridge = null
         super.onDestroy()
 
         if (::shakeDetector.isInitialized) {
@@ -233,8 +326,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun handleIntent(intent: Intent) {
-        if (intent.action == "androidx.credentials.registry.provider.action.GET_CREDENTIAL") {
+    private fun cancelRequest() {
+        pendingReturn?.second?.cancel()
+        pendingReturn = null
+        resultActivity?.finish()
+        resultActivity = null
+        authentication.cancel()
+        dcApi.clear()
+        enqueueJob?.cancel()
+        enqueueJob = null
+    }
+
+    private fun handleIntent(
+        intent: Intent,
+        receiver: MainActivity? = null,
+    ) {
+        // An external navigation or a new picker result supersedes the old callback.
+        cancelRequest()
+        resultActivity = receiver
+        if (intent.action == GET_CREDENTIAL) {
             handleGetCredential(intent)
             return
         }
@@ -243,7 +353,8 @@ class MainActivity : ComponentActivity() {
             // Also handle `http` links: e.g. manually entered URLs automatically
             // use the `http` scheme and didn't have a chance to upgrade, yet.
             // Upgrade will happen in MainViewModel#browseToUrl()
-            "http", "https", "openid4vp", "haip", "wwwallet" -> vm.parseIntent(intent)
+            "http", "https", "openid4vp", "haip", "wwwallet" ->
+                enqueueJob = lifecycleScope.launch { vm.browseToUrl(intent.dataString ?: return@launch) }
             null -> Unit
             else -> Timber.e("Cannot handle ${intent.scheme}.")
         }
@@ -254,62 +365,44 @@ class MainActivity : ComponentActivity() {
     private fun handleGetCredential(intent: Intent) {
         val request = PendingIntentHandler.retrieveProviderGetCredentialRequest(intent)
 
-        val selectedIds =
-            request
-                ?.selectedCredentialSet
-                ?.credentials
-                ?.map { it.credentialId }
+        val selected = request?.selectedCredentialSet
 
-        if (selectedIds.isNullOrEmpty()) {
+        if (selected == null || selected.credentials.isEmpty()) {
             Timber.e("Could not handle DC-API GET_CREDENTIAL: No credential ID given!")
-            finishWithException(getString(R.string.error_no_credential_id_given))
+            finishWithException()
             return
         }
 
-        val option = request.credentialOptions.first { it is GetDigitalCredentialOption } as? GetDigitalCredentialOption
+        val option = request.credentialOptions.filterIsInstance<GetDigitalCredentialOption>().singleOrNull()
 
         if (option == null) {
-            Timber.e("Could not handle DC-API GET_CREDENTIAL: No credential options given!")
-            finishWithException(getString(R.string.error_no_credential_options_given))
+            Timber.e("Expected a single digital credential option.")
+            finishWithException()
             return
         }
 
-        val json = Json { ignoreUnknownKeys = true }
-        val requests: DcApiRequests
+        enqueueJob =
+            lifecycleScope.launch {
+                try {
+                    val origin = getOrigin(request)
+                    val (callback, ids, selectedRequest) = resolveDcApiSelection(option.requestJson, origin, selected)
+                    // Keep the URL contract for older wallet bundles only.
+                    val legacyData = legacyJson.decodeFromString<DcApiRequestData>(selectedRequest.data)
+                    vm.enqueueDcApiRequest(
+                        dcApi.begin(request, origin, selectedRequest),
+                        callback,
+                        ids,
+                        origin,
+                        selectedRequest.protocol,
+                        legacyData,
+                    )
+                } catch (t: Throwable) {
+                    if (t is CancellationException) throw t
 
-        try {
-            requests = json.decodeFromString(option.requestJson)
-        } catch (t: Throwable) {
-            Timber.e(t, "Could not handle DC-API GET_CREDENTIAL.")
-            finishWithException(t.localizedMessage)
-            return
-        }
-
-        val firstRequest = requests.requests.firstOrNull()
-        if (firstRequest == null) {
-            Timber.e("Could not handle DC-API GET_CREDENTIAL: No credential request given!")
-            finishWithException(getString(R.string.error_no_credential_request_given))
-            return
-        }
-
-        // Store for later response.
-        lastCredentialRequest = request
-
-        lifecycleScope.launch {
-            try {
-                vm.enqueueDcApiRequest(
-                    selectedIds,
-                    getOrigin(request),
-                    firstRequest.protocol,
-                    firstRequest.data,
-                )
-            } catch (t: Throwable) {
-                if (t is CancellationException) throw t
-
-                Timber.e(t, "Could not handle DC-API GET_CREDENTIAL.")
-                finishWithException(t.localizedMessage)
+                    Timber.e(t, "Could not handle DC-API GET_CREDENTIAL.")
+                    finishWithException()
+                }
             }
-        }
     }
 
     private fun getOrigin(request: ProviderGetCredentialRequest?): String {
@@ -335,12 +428,20 @@ class MainActivity : ComponentActivity() {
         return "android:apk-key-hash:$certHash"
     }
 
-    private fun finishWithException(message: String? = null) {
+    private fun finishWithException(error: GetCredentialException = GetCredentialUnknownException("invalid_request")) {
+        dcApi.clear()
         val intent = Intent()
-        PendingIntentHandler.setGetCredentialException(intent, GetCredentialUnknownException(message))
+        PendingIntentHandler.setGetCredentialException(intent, error)
 
-        setResult(RESULT_OK, intent)
-        finish()
+        returnCredential(intent)
+    }
+
+    private fun returnCredential(result: Intent) {
+        val receiver = resultActivity ?: this
+        resultActivity = null
+        receiver.setResult(RESULT_OK, result)
+        receiver.finish()
+        if (receiver !== this) finish()
     }
 }
 
@@ -367,6 +468,7 @@ fun WebView(
                 javascriptInterfaceCreator = javascriptInterfaceCreator,
                 javascriptInterfaceName = javascriptInterfaceName,
             ),
+        onRelease = { it.destroy() },
         update = { webView: WebView ->
             updateWebView(
                 webView = webView,

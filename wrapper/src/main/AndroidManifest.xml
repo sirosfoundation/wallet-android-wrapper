@@ -37,6 +37,14 @@
             android:name="asset_statements"
             android:resource="@string/asset_statements" />
 
+        <receiver
+            android:name=".bridging.DcApiLocaleReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <activity
             android:name=".MainActivity"
             android:configChanges="keyboard|keyboardHidden"

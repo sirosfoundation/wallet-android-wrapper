@@ -3,24 +3,19 @@ package org.siros.wwwallet
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Intent
 import android.net.Uri
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.siros.wwwallet.json.DcApiRequestData
 import org.siros.wwwallet.storage.Settings
 import timber.log.Timber
 import java.net.URISyntaxException
-import kotlin.uuid.Uuid
 
 @SuppressLint("StaticFieldLeak")
 class MainViewModel : ViewModel() {
@@ -83,11 +78,7 @@ class MainViewModel : ViewModel() {
                     }
 
                     "openid4vp", "haip" ->
-                        Uri
-                            .Builder()
-                            .scheme("https")
-                            .authority(getBaseUrl().toUri().authority)
-                            .path("/cb")
+                        walletCallback()
                             .encodedQuery(uri.encodedQuery)
                             .encodedFragment(uri.encodedFragment)
                             .build()
@@ -110,46 +101,33 @@ class MainViewModel : ViewModel() {
         currentUrl.update { url }
     }
 
+    // The WebView may already be on a tenant route. A cold start only has the configured wallet.
+    private suspend fun walletPage(): Uri {
+        val base = getBaseUrl().toUri()
+        return currentUrl.value?.takeIf { it.scheme == "https" && it.encodedAuthority == base.encodedAuthority } ?: base
+    }
+
+    private suspend fun walletCallback(): Uri.Builder {
+        val page = walletPage()
+        val prefix = TENANT_PATH.find(page.encodedPath.orEmpty())?.value.orEmpty()
+        return page.buildUpon().scheme("https").path("$prefix/cb")
+    }
+
     suspend fun enqueueDcApiRequest(
+        requestId: String,
+        callbackUrl: String,
         selectedIds: List<String>,
         origin: String,
         protocol: String,
         requestData: DcApiRequestData,
     ) {
-        Timber.i("Enqueued requested for IDs: $selectedIds, origin: $origin, protocol: $protocol, data: $requestData")
-
-        val allCredentials = Settings.getDcApiCredentials()
-        var callbackUrl: String? = null
-
-        for ((url, credentials) in allCredentials) {
-            val idsOfTenant = credentials.map { it.id }
-
-            // All selected credential IDs need to stem from the same tenant.
-            if (idsOfTenant.containsAll(selectedIds)) {
-                callbackUrl = url
-                break
-            }
-        }
-
-        if (callbackUrl == null) {
-            throw CredentialsFromDifferentTenantsException(
-                activity?.getString(R.string.error_credentials_from_different_tenants)
-                    ?: "Requested credentials cannot be from different tenants.",
-            )
-        }
-
-        val url =
-            if (callbackUrl != DCAPI_CREDENTIALS_FALLBACK_URL) {
-                callbackUrl.toUri()
-            } else {
-                currentUrl.filterNotNull().first()
-            }
+        val url = if (callbackUrl == DCAPI_CREDENTIALS_FALLBACK_URL) walletCallback() else callbackUrl.toUri().buildUpon()
 
         val uri =
             url
-                .buildUpon()
                 .clearQuery()
-                .appendQueryParameter("request_id", Uuid.random().toHexDashString())
+                .fragment(null)
+                .appendQueryParameter("request_id", requestId)
                 .appendQueryParameter("request_origin", origin)
                 .appendQueryParameter("request_protocol", protocol)
 
@@ -187,7 +165,7 @@ class MainViewModel : ViewModel() {
         }
 
         viewModelScope.launch {
-            val returnTo = currentUrl.value ?: getBaseUrl().toUri()
+            val returnTo = walletPage()
 
             val target =
                 returnTo
@@ -197,17 +175,7 @@ class MainViewModel : ViewModel() {
                     .build()
                     .toString()
 
-            Timber.i("photoIdMatchCompleted: navigating WebView to $target")
-
             browseToUrl(target)
-        }
-    }
-
-    fun parseIntent(intent: Intent) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val uri = intent.data ?: return@launch
-
-            browseToUrl(uri.toString())
         }
     }
 
@@ -318,10 +286,7 @@ class MainViewModel : ViewModel() {
             .build()
 
     companion object {
+        private val TENANT_PATH = Regex("^/id/[a-z][a-z0-9-]*[a-z0-9](?=/|$)")
         const val DCAPI_CREDENTIALS_FALLBACK_URL = "**fallback**"
     }
 }
-
-class CredentialsFromDifferentTenantsException(
-    message: String,
-) : Exception(message)
