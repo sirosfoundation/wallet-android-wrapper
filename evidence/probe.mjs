@@ -140,7 +140,13 @@ async function open() {
     if(!focus().includes('launcher'))break;
   }
   await attach();
+  let slowStart=Date.now();
   await waitUntil('signup',async()=>{
+    if(slowStart && Date.now()-slowStart>41000 && on('Main') && await evaluate('location.pathname==="/signup" && !document.querySelector("input[name=name]")')){
+      slowStart=0;
+      console.log("Retrying cold startup before any account exists");
+      await evaluate('location.reload()');await wait(4000);await attach();return false;
+    }
     if(await evaluate(visibleButtons+'.some(b=>b.innerText.trim()==='+JSON.stringify('Take Over')+')')){
       frame('unexpected-takeover');
       throw Error('Android displayed the browser handoff on signup');
