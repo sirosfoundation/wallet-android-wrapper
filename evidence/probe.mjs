@@ -186,7 +186,7 @@ async function provision(prepared) {
   },35000);
   await waitUntil('fresh wallet',()=>evaluate('!!window.provisionExample'));
   const keys=await evaluate('window.provisionExample.generate(6)');
-  const rows=await issue(keys,process.env.SUITE==='teen');
+  const rows=await issue(keys,process.env.SUITE==='teen' || process.env.SUITE?.startsWith('site-teen-'));
   assert.equal(await evaluate('window.provisionExample.store('+JSON.stringify(rows)+')'),rows.length);
   await press(t.labelSecurityKeyPopup.skip,'passkey-created');
   await wait(2300);await attach();
@@ -388,6 +388,8 @@ try {
     'zkp-age-control':'Prove age 13–17','zkp-both-control':'Pseudonym and age 13–17',
     'zkp-age-refused':'Prove 18 or over','zkp-both-refused':'Pseudonym and 18 or over'};
   const names={
+    'site-teen-age':['zkp-age-control'],'site-teen-both':['zkp-both-control'],
+    'site-teen-age-refused':['zkp-age-refused'],'site-teen-both-refused':['zkp-both-refused'],
     'site-nym-bank':['zkp-nym-bank'],'site-mdoc':['age-claim'],'site-both':['zkp-both'],'site-age-id':['zkp-age-id'],'site-nym-payment':['zkp-nym-payment'],
     'site-age':['zkp-age'],'site-nym':['zkp-nym'],'site-payment-multi':['payment-multi'], 'site-nym-id':['zkp-nym-id'],
     site:['single'], 'site-payment':['payment'], 'site-multi':['multi'], 'site-sca':['sca'],
