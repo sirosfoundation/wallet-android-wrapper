@@ -25,6 +25,7 @@ cleanup() {
   adb -e logcat -d -s DcApiRegistry:I | grep -oE 'DC API registration (succeeded|failed)' | tail -8 || true
   adb -e shell 'dumpsys -t 5 window displays | grep -E "mCurrentFocus=|mFocusedApp="' | cut -c1-120 || true
   adb -e shell 'dumpsys activity exit-info com.android.chrome |grep -Eo "reason=[0-9]+ .[A-Z_ ]+." |head -5' || true
+  adb -e shell 'dumpsys activity exit-info org.siros.wwwallet.debug |grep -Eo "reason=[0-9]+ .[A-Z_ ]+." |head -5' || true
   bash evidence/backend.sh stop
 }
 trap cleanup EXIT

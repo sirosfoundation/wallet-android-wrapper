@@ -125,7 +125,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ inputs.reason == 'vc-labels' && fromJSON('["site-labels","site-window","site-formats"]') || inputs.reason == 'vc-sca' && fromJSON('["site-sca","site-nym-payment"]') || inputs.reason == 'vc-followup' && fromJSON('["site-mdoc","site-teen-both","site-nym-payment","site-nym","site-age-id"]') || inputs.reason == 'vc-independent' && fromJSON('["site-payment","site-payment-multi","site","site-multi","site-both","site-mdoc","site-age","site-nym-id","site-nym-bank","site-teen-age-refused","site-teen-both-refused","site-teen-age","site-teen-both"]') || fromJSON('["single"]') }}
+        suite: ${{ inputs.reason == 'vc-disclosure' && fromJSON('["site-formats","site-window"]') || inputs.reason == 'vc-labels' && fromJSON('["site-labels","site-window","site-formats"]') || inputs.reason == 'vc-sca' && fromJSON('["site-sca","site-nym-payment"]') || inputs.reason == 'vc-followup' && fromJSON('["site-mdoc","site-teen-both","site-nym-payment","site-nym","site-age-id"]') || inputs.reason == 'vc-independent' && fromJSON('["site-payment","site-payment-multi","site","site-multi","site-both","site-mdoc","site-age","site-nym-id","site-nym-bank","site-teen-age-refused","site-teen-both-refused","site-teen-age","site-teen-both"]') || fromJSON('["single"]') }}
     env:
       SUITE: ${{ matrix.suite == 'single' && inputs.reason || matrix.suite }}
       CORE: ${{ github.workspace }}/core
@@ -239,6 +239,7 @@ jobs:
           arch: x86_64
           target: google_apis_playstore
           profile: pixel_7
+          ram-size: 4096M
           disable-animations: false
           script: bash evidence/run.sh
       - name: Collect only test screens and outcome

@@ -35,6 +35,7 @@ def act(stage):
     respond(stage,'armed')
     end = time.monotonic() + 85
     shown = False
+    other_device = None
     seen = set()
     saved = set()
     while time.monotonic() < end:
@@ -72,8 +73,13 @@ def act(stage):
         entry = by_text(nodes, 'SIROS loopback test|SIROS CI passkey')
         if not entry and 'SIROS loopback test' not in text and 'SIROS CI passkey' not in text:
             if stage=='register' and 'another device' in text.lower() and phone.focus() == (package,name):
-                phone.shell('input keyevent KEYCODE_BACK')
-                return
+                # The Play services sheet can show a cross-device option
+                # while the local provider is still starting.
+                if other_device is None:
+                    other_device = time.monotonic()
+                elif time.monotonic()-other_device>16:
+                    phone.shell('input keyevent KEYCODE_BACK')
+                    return
             continue
         button = by_text(nodes,UI)
         print("Provider choice",len(nodes),bool(button),bool(entry),file=sys.stderr,flush=True)
