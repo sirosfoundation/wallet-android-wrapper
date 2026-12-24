@@ -202,6 +202,11 @@ async function provision(prepared) {
 async function scrollDisclosure(){
   const moved=await evaluate(`(() => {
     let count=0;
+    const root=document.scrollingElement;
+    if(root && root.scrollHeight>root.clientHeight+10) {
+      root.scrollTo({top:root.scrollHeight,behavior:'instant'});
+      if(root.scrollTop>0)count++;
+    }
     for(const node of document.querySelectorAll('main,section,div')){
       if(node.clientHeight && node.scrollHeight>node.clientHeight+10 && /(auto|scroll)/.test(getComputedStyle(node).overflowY)){
         node.scrollTo({top:node.scrollHeight,behavior:'instant'});if(node.scrollTop>0)count++;
@@ -377,7 +382,7 @@ try {
     'zkp-age-control':'Prove age 13–17','zkp-both-control':'Pseudonym and age 13–17',
     'zkp-age-refused':'Prove 18 or over','zkp-both-refused':'Pseudonym and 18 or over'};
   const names={
-    'site-mdoc':['age-claim'],'site-both':['zkp-both'],'site-age-id':['zkp-age-id'],'site-nym-payment':['zkp-nym-payment'],
+    'site-nym-bank':['zkp-nym-bank'],'site-mdoc':['age-claim'],'site-both':['zkp-both'],'site-age-id':['zkp-age-id'],'site-nym-payment':['zkp-nym-payment'],
     'site-age':['zkp-age'],'site-nym':['zkp-nym'],'site-payment-multi':['payment-multi'], 'site-nym-id':['zkp-nym-id'],
     site:['single'], 'site-payment':['payment'], 'site-multi':['multi'], 'site-sca':['sca'],
     base:['multi','sca','age-claim','payment-multi'],
