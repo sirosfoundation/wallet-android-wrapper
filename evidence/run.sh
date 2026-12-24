@@ -43,4 +43,5 @@ else
   _device_adb shell input keyevent KEYCODE_HOME
   export DIAGNOSTIC=1
 fi
+bash evidence/vc/start.sh
 node evidence/probe.mjs "$apk"

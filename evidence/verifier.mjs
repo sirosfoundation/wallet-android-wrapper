@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { createHash, createPrivateKey, randomBytes } from 'node:crypto';
+import { X509Certificate, createHash, createPrivateKey, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { compactDecrypt, exportJWK, generateKeyPair, importJWK, jwtVerify, SignJWT } from 'jose';
 
@@ -10,7 +10,8 @@ const values = { given_name: 'Erika', iban: 'NL91ABNA0417164300', user_id: 'erik
 const hash = text => createHash('sha256').update(text).digest('base64url');
 const fresh = () => randomBytes(24).toString('base64url');
 const display = labels => Object.entries(labels).map(([locale, name]) => ({ locale, name }));
-const issuer = await generateKeyPair('ES256');
+const dir = process.env.RUNNER_TEMP + '/siros-vc/';
+const issuer = process.env.SUITE?.startsWith('site') ? {privateKey:createPrivateKey(readFileSync(dir+'sd.key')), x5c:[new X509Certificate(readFileSync(dir+'sd.pem')).raw.toString('base64')]} : await generateKeyPair('ES256');
 const issuerURL = field => field === 'given_name' ? 'https://issuer.example' : 'https://issuer.bank.example';
 // An SCA attestation is reserved for transactions. Issue a separate account for ordinary disclosure.
 const account = { ...entries[1], id: '9', verifiableCredentialType: 'https://issuer.bank.example/credentials/account/1.0' };
@@ -44,7 +45,7 @@ export async function issue(keys, teen = false) {
       data: await (await import('./lib/mdoc.mjs')).ageCredential(publicKey, teen) };
     const disclosure = Buffer.from(JSON.stringify([fresh(), field, values[field]])).toString('base64url');
     const jwt = await new SignJWT({ vct, cnf: { jwk: publicKey }, _sd: [hash(disclosure)], _sd_alg: 'sha-256' })
-      .setProtectedHeader({ alg: 'ES256', typ: 'dc+sd-jwt' }).setIssuer(issuerURL(field))
+      .setProtectedHeader({ alg: 'ES256', typ: 'dc+sd-jwt', x5c:issuer.x5c }).setIssuer(issuerURL(field))
       .setIssuedAt().setExpirationTime('1h').sign(issuer.privateKey);
     return { ...row, format: 'dc+sd-jwt',
       data: jwt + '~' + disclosure + '~', credentialIssuerIdentifier: issuerURL(field), credentialConfigurationId: vct };

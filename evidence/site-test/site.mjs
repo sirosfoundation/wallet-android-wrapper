@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { join } from 'node:path';
-import { createRequest } from '../verifier.mjs';
+import { createRequest } from '../vc/request.mjs';
 
-const origin = 'https://localhost:17444';
+const origin = 'https://localhost';
 const tls = name => readFileSync(join(process.env.RUNNER_TEMP, 'verify.' + name));
 
 function documentHTML({ title, request, documentId }) {
@@ -24,7 +24,7 @@ button{color:white;background:#235bc2}button:disabled{background:#465b74}
 output:not([hidden]){display:grid;place-items:center;background:#ffede8;color:#8f2f12;text-align:center;padding:8px}
 output[data-status=verified]{color:#065636;background:#dff7ec}
 </style>
-<main><article><header>localhost:17444 <small>Test verifier</small></header>
+<main><article><header>localhost <small>SIROS VC</small></header>
 <section><h1></h1><p>Review the requested information before sharing.</p></section>
 <button id="request" disabled>Request credentials</button><output hidden role="status"></output></article>
 <footer>OpenID4VP · Digital Credentials API</footer></main>
@@ -91,9 +91,9 @@ export async function startSite() {
       res.writeHead(code, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(body));
     }
-    console.log('Test verifier',req.method,req.headers.host==='localhost:17444');
+    console.log('Test verifier',req.method,req.headers.host==='localhost');
     const a = active;
-    if (!a || req.headers.host !== 'localhost:17444') return send(404);
+    if (!a || req.headers.host !== 'localhost') return send(404);
     const { page } = a;
     if (req.method === 'GET' && req.url === a.path && !page.ready) {
       a.documentId = randomUUID();
@@ -142,7 +142,7 @@ export async function startSite() {
       const verdict = await a.verify(payload);
       if (verdict.verified === true) return finish({ ...verdict, status: 'verified' }, 'Presentation verified');
       if (verdict.error === 'access_denied') return finish({ ...verdict, status: 'refused' }, 'Request declined');
-    } catch { /* Do not log wallet responses or verifier internals. */ }
+    } catch (error) { console.log('VC rejected', error.code ?? error.message.slice(0,55),error.stack.split('request.mjs:')[1]?.split(')')[0]); }
     finish({ status: 'verification-failed' }, 'Verification failed');
   });
   await new Promise((resolve, reject) => {

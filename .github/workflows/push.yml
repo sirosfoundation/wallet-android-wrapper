@@ -88,7 +88,37 @@ jobs:
           name: web-sdk
           path: vendor/siros-wallet-core
           retention-days: 1
+  wallet-core:
+    if: inputs.dc_picker
+    uses: sirosfoundation/siros-wallet-core/.github/workflows/zkp-go.yml@53d8e48e841d02a02b34db6a6a918d0c891e38ca
+    permissions:
+      contents: read
+    with:
+      revision: 53d8e48e841d02a02b34db6a6a918d0c891e38ca
+  verifier:
+    needs: wallet-core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: sirosfoundation/siros-vc
+          ref: 7751c705f4b1854276f138686d37e600744336d3
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v5
+        with:
+          name: siros-zkp-go-linux-amd64
+          path: third_party/siros-zkp-go-ffi
+      - run: make build-verifier-nymv2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vc-service
+          path: bin/vc_verifier-nymv2
+          retention-days: 1
   android:
+    needs: [verifier, web]
     if: inputs.dc_picker
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -183,6 +213,19 @@ jobs:
           python3 -m pip install --quiet --target "$out/python" cryptography==46.0.5 cbor2==6.1.2
 
 
+      - uses: actions/checkout@v6
+        with:
+          repository: sirosfoundation/siros-vc
+          ref: 7751c705f4b1854276f138686d37e600744336d3
+          path: siros-vc
+          persist-credentials: false
+          sparse-checkout: |
+            metadata
+            presentation_requests
+      - uses: actions/download-artifact@v5
+        with:
+          name: vc-service
+          path: siros-vc/bin
       - run: bash evidence/web.sh
       - uses: reactivecircus/android-emulator-runner@v2
         timeout-minutes: 32

@@ -10,7 +10,7 @@ import time
 from urllib.request import build_opener, ProxyHandler
 import xml.etree.ElementTree as ET
 
-ORIGIN = "https://localhost:17444"
+ORIGIN = "https://localhost"
 CHROME = "com.android.chrome"
 SETTINGS = {"com.android.settings", "com.android.certinstaller", "com.google.android.certinstaller"}
 DOCUMENTS = {"com.android.documentsui", "com.google.android.documentsui"}
@@ -173,7 +173,7 @@ def install_ca(code):
 
 
 def launch():
-    adb("reverse", "tcp:17444", "tcp:17444")
+    adb("reverse", "tcp:443", "tcp:17444")
     shell("am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.android.chrome")
     port = adb("forward", "tcp:0", "localabstract:chrome_devtools_remote")
     require(port.isdigit(), "Chrome debugger unavailable")

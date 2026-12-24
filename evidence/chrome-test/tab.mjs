@@ -6,7 +6,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 async function inTab(url, action) {
   const { CHROME_PORT: port, GITHUB_ACTIONS, GITHUB_EVENT_NAME, CI_HOST } = process.env;
   assert.ok(GITHUB_ACTIONS === 'true' && GITHUB_EVENT_NAME === 'workflow_dispatch' && CI_HOST === 'github-hosted');
-  assert.match(url, /^https:\/\/localhost:17444\/check\/[a-f0-9-]{36}$/);
+  assert.match(url, /^https:\/\/localhost\/check\/[a-f0-9-]{36}$/);
   assert.match(port, /^\d+$/);
   let page;
   for (let i=0; i<20; ++i) {
@@ -35,7 +35,7 @@ async function inTab(url, action) {
       }
     }
     const { frameTree: { frame } } = await send('Page.getFrameTree');
-    assert.ok(frame.url === url && frame.loaderId && frame.securityOrigin === 'https://localhost:17444', 'Verifier origin mismatch');
+    assert.ok(frame.url === url && frame.loaderId && frame.securityOrigin === 'https://localhost', 'Verifier origin mismatch');
     const {result} = await send('Runtime.evaluate', {returnByValue:true,expression: '(' + function () {
       const button = document.querySelector('#request');
       const output = document.querySelector('output');
@@ -55,7 +55,7 @@ async function inTab(url, action) {
 }
 
 export async function navigateVerifier(url) {
-  assert.match(url, /^https:\/\/localhost:17444\/check\/[a-f0-9-]{36}$/);
+  assert.match(url, /^https:\/\/localhost\/check\/[a-f0-9-]{36}$/);
   const local='http://127.0.0.1:'+process.env.CHROME_PORT;
   let pages;
   for(let n=0;n<40;++n){
