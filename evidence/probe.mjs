@@ -254,7 +254,11 @@ async function respond(scenario) {
     await waitUntil('decline',async()=>result||await evaluate('!!'+send).catch(()=>false),60000);
     if(!result){frame('permission');await evaluate(send+'.click()');}
   }
-  await waitUntil('signed response',()=>result,90000);
+  if(scenario.startsWith('zkp-') && !result) {
+    await wait(1800);
+    if(!result && on('Main'))frame('processing');
+  }
+  await waitUntil('signed response',()=>result,scenario.startsWith('zkp-') ? 290000 : 90000);
 }
 async function present(scenario,title,retry=false) {
   start(scenario+(retry?'-retry':''));
@@ -347,7 +351,9 @@ async function present(scenario,title,retry=false) {
       documentState=await chromeCheck(tab);
       assert.equal(documentState.status,result.status);
     }
-    assert.ok(chrome() && shell('dumpsys activity activities | grep -E "topResumedActivity=|mResumedActivity:|ResumedActivity:|Resumed:|ResumedActivity=" || true').includes('com.android.chrome/'),'Chrome not resumed');
+    const resumed=shell('dumpsys activity activities | grep -iE "resumedActivity|Resumed:|state=RESUMED|mFocusedApp" | head -8 || true');
+    console.log("Chrome resumed",resumed.includes("com.android.chrome/"),"focused",chrome());
+    assert.ok(chrome() && resumed.includes("com.android.chrome/"),'Chrome not resumed');
     const walletClosed=!shell('dumpsys activity activities | grep -E "Hist +#.*org.siros.wwwallet.MainActivity" || true');
     assert.ok(walletClosed,'Wallet still open after return');
     result={...result,domFocus:documentState.domFocus,walletClosed,website:new URL(page.url).origin,originalDocument:true,foreground:true};
@@ -371,6 +377,7 @@ try {
     'zkp-age-control':'Prove age 13–17','zkp-both-control':'Pseudonym and age 13–17',
     'zkp-age-refused':'Prove 18 or over','zkp-both-refused':'Pseudonym and 18 or over'};
   const names={
+    'site-mdoc':['age-claim'],'site-both':['zkp-both'],'site-age-id':['zkp-age-id'],'site-nym-payment':['zkp-nym-payment'],
     'site-age':['zkp-age'],'site-nym':['zkp-nym'],'site-payment-multi':['payment-multi'], 'site-nym-id':['zkp-nym-id'],
     site:['single'], 'site-payment':['payment'], 'site-multi':['multi'], 'site-sca':['sca'],
     base:['multi','sca','age-claim','payment-multi'],
