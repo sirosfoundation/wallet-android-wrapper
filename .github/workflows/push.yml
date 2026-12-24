@@ -102,7 +102,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: Wicpar/siros-vc
-          ref: ce7baf7281cbc97c84110c79cba8027103660a2c
+          ref: 33cd6c91979ce83bd4473f073835cfe5d293b111
           persist-credentials: false
       - uses: actions/setup-go@v6
         with:
@@ -125,7 +125,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ inputs.reason == 'vc-independent' && fromJSON('["site-payment","site-payment-multi","site","site-multi","site-both","site-mdoc","site-age","site-nym-id","site-nym-bank","site-teen-age-refused","site-teen-both-refused","site-teen-age","site-teen-both"]') || fromJSON('["single"]') }}
+        suite: ${{ inputs.reason == 'vc-followup' && fromJSON('["site-mdoc","site-teen-both","site-nym-payment","site-nym","site-age-id"]') || inputs.reason == 'vc-independent' && fromJSON('["site-payment","site-payment-multi","site","site-multi","site-both","site-mdoc","site-age","site-nym-id","site-nym-bank","site-teen-age-refused","site-teen-both-refused","site-teen-age","site-teen-both"]') || fromJSON('["single"]') }}
     env:
       SUITE: ${{ matrix.suite == 'single' && inputs.reason || matrix.suite }}
       CORE: ${{ github.workspace }}/core
@@ -220,7 +220,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: Wicpar/siros-vc
-          ref: ce7baf7281cbc97c84110c79cba8027103660a2c
+          ref: 33cd6c91979ce83bd4473f073835cfe5d293b111
           path: siros-vc
           persist-credentials: false
           sparse-checkout: |

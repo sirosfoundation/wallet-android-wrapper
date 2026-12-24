@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { readFileSync } from 'node:fs';
+import { createPrivateKey } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import * as x509 from '@peculiar/x509';
@@ -34,13 +36,17 @@ export async function ageCredential(publicKey, teen) {
   const old = getCborEncodeDecodeOptions();
   try {
     setCborEncodeDecodeOptions({ ...old, variableMapSize: true });
+    const dir=process.env.RUNNER_TEMP+'/siros-vc/';
+    const test=process.env.SUITE?.startsWith('site');
+    const issuerPrivateKey = test ? createPrivateKey(readFileSync(dir+'pid.key')).export({format:'jwk'})
+      : await crypto.subtle.exportKey('jwk', signer.privateKey);
+    const issuerCertificate = test ? ['pid.pem','ca.pem'].map(file=>readFileSync(dir+file,'utf8')) : [leaf,root];
     const doc = await new Document(docType)
       .addIssuerNameSpace(docType, { age_over_18: !teen, issuing_country: 'SE' })
       .useDigestAlgorithm('SHA-256')
       .addValidityInfo({ validUntil: new Date(Date.now() + 86400000) })
       .addDeviceKeyInfo({ deviceKey: { ...publicKey, alg: 'ES256' } })
-      .sign({ issuerPrivateKey: await crypto.subtle.exportKey('jwk', signer.privateKey),
-        issuerCertificate: [leaf, root], kid: 'pid', alg: 'ES256' });
+      .sign({ issuerPrivateKey, issuerCertificate, kid: 'pid', alg: 'ES256' });
     return Buffer.from(cborEncode(doc.prepare().get('issuerSigned'))).toString('base64url');
   } finally { setCborEncodeDecodeOptions(old); }
 }

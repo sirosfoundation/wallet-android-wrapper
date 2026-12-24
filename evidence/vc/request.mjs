@@ -9,7 +9,11 @@ async function vc(path, body) {
     const message = (await r.text()).toLowerCase();
     const reason = ['state: missing or empty', 'invalid_transaction_data', 'audience', 'issuer', 'not trusted',
       'invalid_request', 'dc api session mismatch', 'proof', 'expired', 'credential type'].filter(x=>message.includes(x));
-    console.log('SIROS VC error categories', reason);
+    const log=readFileSync(process.env.RUNNER_TEMP+'/siros-vc/log','utf8').toLowerCase();
+    const categories=['device auth binding failed','mdoc verification failed','signature verification failed',
+      'not trusted','invalid signature','certificate','failed to unmarshal','invalid device response',
+      'no valid','doc type','scope mismatch','missing or empty','unexpected format','unsupported format'];
+    console.log('SIROS VC error categories', reason, categories.filter(x=>log.includes(x)));
     throw Error('VC ' + path.split('?')[0] + ' HTTP ' + r.status);
   }
   return r;
@@ -75,7 +79,8 @@ export async function createRequest(scenario, origin) {
         for(const c of q.claims){
           const field=c.path.at(-1), expected={given_name:'Erika',iban:'NL91ABNA0417164300',age_over_18:true}[field];
           assert.notEqual(expected,undefined);
-          assert.equal(claims[field],expected);
+          const name=q.format==='mso_mdoc' ? c.path.join('.') : field;
+          assert.equal(claims[name],expected);
           fields.push(field);
         }
       }
