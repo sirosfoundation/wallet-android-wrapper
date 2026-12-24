@@ -244,7 +244,7 @@ async function respond(scenario) {
       if(result)return 'result';
       return evaluate('('+known+')?"login":('+consent+')?"share":('+confirm+')?"confirm":false').catch(()=>false);
     });
-    if(action==='result')break;
+    if(result || action==='result' || existsSync(dir+'/android-prompts.log'))break;
     if(action==='login'){
       await usePasskey(known,'unlock');
       await wait(1100);await attach();continue;
@@ -269,7 +269,7 @@ async function respond(scenario) {
     await waitUntil('decline',async()=>result||await evaluate('!!'+send).catch(()=>false),60000);
     if(!result){frame('permission');await evaluate(send+'.click()');}
   }
-  if(scenario.startsWith('zkp-') && !result) {
+  if(scenario.startsWith('zkp-') && !result && reviewed) {
     await wait(1800);
     if(!result && on('Main'))frame('processing');
   }
@@ -330,12 +330,15 @@ async function present(scenario,title,retry=false) {
       await waitUntil('wallet callback',()=>result||on('Main')||focus().includes('BiometricPrompt')||existsSync(dir+'/android-prompts.log'));
     }
   }
-  if(!result) {
-    await wait(2200);
-  }
-  if(!result && (focus().includes('BiometricPrompt')||existsSync(dir+'/android-prompts.log'))) {
+  // A direct biometric can start after MainActivity resumes. Leave the WebView
+  // alone until Android has either prompted or left the user a review to act on.
+  const prompted=()=>existsSync(dir+'/android-prompts.log')||focus().includes('BiometricPrompt');
+  for(let n=0;n<24 && !result && !prompted();n++)await wait(450);
+  if(!result && prompted()) {
     console.log('Direct system prompt after the picker');
-    await waitUntil('the verified website response',()=>result,scenario.startsWith('zkp-') ? 290000 : 90000);
+    await wait(4600);
+    if(!result && on('Main') && scenario.startsWith('zkp-'))frame('processing');
+    if(!scenario.endsWith('-refused'))await waitUntil('the website response',()=>result,scenario.startsWith('zkp-') ? 290000 : 90000);
   }
   if(!result) {
     await attach();
@@ -384,6 +387,11 @@ async function present(scenario,title,retry=false) {
   }
   if(!site)frame('result');
   report(result);
+  if(site && result.verified && scenario==='single'){
+    assert.equal(reviewed,false,'Unexpected duplicate name review');
+    const events=readFileSync(dir+'/android-prompts.log','utf8').trim().split('\n');
+    assert.equal(events.length,1);assert.match(events[0],/biometric prompt observed/);
+  }
   return !!result.verified || result.error==='access_denied' && scenario.endsWith('-refused');
 }
 try {
@@ -400,6 +408,9 @@ try {
     'zkp-age-control':'Prove age 13–17','zkp-both-control':'Pseudonym and age 13–17',
     'zkp-age-refused':'Prove 18 or over','zkp-both-refused':'Pseudonym and 18 or over'};
   const names={
+    'site-bank':['payment','sca','payment-multi'], 'site-ages':['zkp-age','zkp-age-id'],
+    'site-nyms':['zkp-nym','zkp-nym-id','zkp-both'], 'site-account':['zkp-nym-bank','zkp-nym-payment'],
+    'site-teen-controls':['zkp-age-control','zkp-both-control'], 'site-teen-no':['zkp-age-refused','zkp-both-refused'],
     'site-teen-age':['zkp-age-control'],'site-teen-both':['zkp-both-control'],
     'site-teen-age-refused':['zkp-age-refused'],'site-teen-both-refused':['zkp-both-refused'],
     'site-nym-bank':['zkp-nym-bank'],'site-mdoc':['age-claim'],'site-both':['zkp-both'],'site-age-id':['zkp-age-id'],'site-nym-payment':['zkp-nym-payment'],
