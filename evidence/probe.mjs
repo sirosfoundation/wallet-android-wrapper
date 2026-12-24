@@ -395,7 +395,18 @@ async function present(scenario,title,retry=false) {
   if(site && (result.verified || result.status==='refused') && !['payment','payment-multi','sca','zkp-nym-payment'].includes(scenario)){
     assert.equal(reviewed,scenario==='zkp-window','Check the disclosure shown by Credential Manager');
     const events=readFileSync(dir+'/android-prompts.log','utf8').trim().split('\n');
-    assert.equal(events.length,1);assert.match(events[0],/biometric prompt observed/);
+    for(const event of events) assert.match(event,/biometric prompt observed/);
+    if(scenario==='zkp-window'){
+      // In a reviewed flow the test passkey provider needs two independent
+      // Keystore operations for a single assertion. Neither is a PIN.
+      assert.equal(events.length,2);
+      const phases=shell('logcat -d -v raw -s LoopbackPasskey:I').split('\n');
+      const operations=phases.slice(phases.lastIndexOf('get_begin'))
+        .filter(x=>/^(get_begin|get_complete|prf_requested|prf_complete|biometric_prompt|biometric_complete)$/.test(x));
+      assert.deepEqual(operations,['get_begin','prf_requested','biometric_prompt','biometric_complete',
+        'prf_complete','biometric_prompt','biometric_complete','get_complete']);
+      report({...result,operations});
+    }else assert.equal(events.length,1);
   }
   return !!result.verified || result.error==='access_denied' && scenario.endsWith('-refused');
 }
