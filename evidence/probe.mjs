@@ -409,6 +409,9 @@ try {
     'zkp-age-control':'Prove age 13–17','zkp-both-control':'Pseudonym and age 13–17',
     'zkp-age-refused':'Prove 18 or over','zkp-both-refused':'Pseudonym and 18 or over'};
   const names={
+    'site-payments':['zkp-nym-payment','payment','payment-multi'],
+    'site-other':['zkp-age-id','zkp-nym-bank'],
+    'site-teen-all':['zkp-age-refused','zkp-both-refused','zkp-age-control','zkp-both-control'],
     'site-bank':['payment','sca','payment-multi'], 'site-ages':['zkp-age','zkp-age-id'],
     'site-nyms':['zkp-nym','zkp-nym-id','zkp-both'], 'site-account':['zkp-nym-bank','zkp-nym-payment'],
     'site-teen-controls':['zkp-age-control','zkp-both-control'], 'site-teen-no':['zkp-age-refused','zkp-both-refused'],

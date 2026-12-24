@@ -5,7 +5,13 @@ const { requests } = JSON.parse(readFileSync(process.env.PICKER_JSON));
 async function vc(path, body) {
   const r = await fetch(api + path, body && {method:'POST', body,
     headers: body instanceof URLSearchParams ? {} : {'content-type':'application/json'}});
-  if (!r.ok) throw Error('VC ' + path.split('?')[0] + ' HTTP ' + r.status);
+  if (!r.ok) {
+    const message = (await r.text()).toLowerCase();
+    const reason = ['state: missing or empty', 'invalid_transaction_data', 'audience', 'issuer', 'not trusted',
+      'invalid_request', 'dc api session mismatch', 'proof', 'expired', 'credential type'].filter(x=>message.includes(x));
+    console.log('SIROS VC error categories', reason);
+    throw Error('VC ' + path.split('?')[0] + ' HTTP ' + r.status);
+  }
   return r;
 }
 
@@ -32,6 +38,15 @@ export async function createRequest(scenario, origin) {
   const request = {requests:[{protocol, data:{request:jar}}]};
   async function verify({protocol:returned, data}) {
     assert.equal(returned, protocol);
+    if (data.error) {
+      assert.ok(scenario.endsWith('-refused'));
+      assert.equal(data.error,'access_denied');
+      assert.ok(!data.response && !data.vp_token);
+      const completion=await (await vc('/ui/completion?session_id='+encodeURIComponent(start.session_id))).json();
+      assert.equal(completion.status,'pending');
+      assert.ok(!completion.response_code);
+      return {scenario, error:data.error, verifier:'siros-vc', completion:'pending', credentialsShared:false};
+    }
     assert.ok(typeof data.response==='string' && data.response.split('.').length===5);
     const reply = await (await vc('/verification/direct_post', new URLSearchParams({response:data.response,dc_api:'true'}))).json();
     const completion = await (await vc('/ui/completion?session_id='+encodeURIComponent(start.session_id))).json();
