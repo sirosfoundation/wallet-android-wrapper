@@ -146,7 +146,7 @@ async function open() {
       throw Error('Android displayed the browser handoff on signup');
     }
     return evaluate('!!document.querySelector("input[name=name]")');
-  },35000);
+  },90000);
   await wait(1100);
   const info=await evaluate(`({secure:isSecureContext,lang:document.documentElement.lang,
     wallet:typeof nativeWrapper?.getDcApiRequest==='function',auth:typeof window.sirosStrongAuthentication?.postMessage==='function'})`);

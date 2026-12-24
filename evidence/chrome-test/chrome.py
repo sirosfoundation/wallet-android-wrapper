@@ -119,18 +119,22 @@ def install_ca(code):
                     time.sleep(0.45)
                     adb("emu", "finger", "remove")
                 continue
+            if prompt and "State: 9," not in shell("dumpsys -t 5 biometric | grep CurrentSession: || true"):
+                continue
             if not submitted:
                 time.sleep(0.6)
-                adb("shell", "-T", '''
+                reply=adb("shell", "-T", '''
                     focus=$(dumpsys -t 5 window displays | grep mCurrentFocus=)
                     case "$focus" in
                         *com.android.settings/*password.ConfirmLockPassword*) ;;
-                        *"u0 BiometricPrompt}"*) dumpsys biometric | grep -q 'CurrentSession: State: 9,' || exit 1 ;;
-                        *) exit 1 ;;
+                        *"u0 BiometricPrompt}"*)
+                            dumpsys biometric | grep -q 'CurrentSession: State: 9,.*CredentialRequested: true' || exit 0
+                            dumpsys -t 5 window displays | grep mFocusedApp= | grep -q 'com.android.settings/' || exit 0 ;;
+                        *) exit 0 ;;
                     esac
-                    read -r code && input text "$code" && input keyevent KEYCODE_ENTER
+                    read -r code && input text "$code" && input keyevent KEYCODE_ENTER && echo done
                 ''', stdin=code + b"\n")
-                submitted = True
+                submitted = reply == "done"
             continue
         if package in DOCUMENTS and seen and not selected:
             items = nodes()
