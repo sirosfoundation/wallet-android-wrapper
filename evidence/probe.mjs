@@ -201,6 +201,9 @@ async function provision(prepared) {
     await evaluate('document.querySelector("#credential-view-option-list")?.click()');
     await wait(1500);
   }
+  // Registry publication is asynchronous after the test account's first sync.
+  await wait(14000);
+  assert.ok(on('Main'));
   frame('issued');
   connected=true;
   report({status:'provisioned'});
@@ -291,7 +294,8 @@ async function present(scenario,title,retry=false) {
       console.log("Before request",focus().slice(0,130));
     }
     await waitUntil('Chrome',chrome,12000);
-    await wait(900);
+    await wait(6500);
+    assert.ok(chrome(),'Chrome stopped before opening the website');
     await navigateVerifier(page.url);
     await waitUntil('secure verifier',()=>page.ready && chrome(),40000);
     await wait(1200);
@@ -350,6 +354,7 @@ async function present(scenario,title,retry=false) {
   await wait(900);
   if(site){
     clearInterval(watch);
+    console.log('Credential request ended',result.status,result.code||'');
     await waitUntil('original visible Chrome verifier',()=>page.shown && chrome(),24000);
     await wait(1000);
     assert.ok(connected && page.result && chrome());
