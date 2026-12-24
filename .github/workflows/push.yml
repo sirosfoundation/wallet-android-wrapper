@@ -125,7 +125,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ inputs.reason == 'vc-matrix' && fromJSON('["site-payments","site-cards","site-proofs","site-other","site-teen-all"]') || fromJSON('["single"]') }}
+        suite: ${{ inputs.reason == 'vc-independent' && fromJSON('["site-payment","site-payment-multi","site","site-multi","site-both","site-mdoc","site-age","site-nym-id","site-nym-bank","site-teen-age-refused","site-teen-both-refused","site-teen-age","site-teen-both"]') || fromJSON('["single"]') }}
     env:
       SUITE: ${{ matrix.suite == 'single' && inputs.reason || matrix.suite }}
       CORE: ${{ github.workspace }}/core
