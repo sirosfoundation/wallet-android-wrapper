@@ -30,4 +30,7 @@
 
     <string name="confirm_screen_lock">Vahvista näytön lukituksella</string>
     <string name="confirm_biometrics">Vahvista biometrisesti</string>
+    <string name="review_wallet">Tarkista tiedot lompakossa</string>
+    <string name="share_with">Jaa kohteeseen %1$s</string>
+    <string name="unregistered_requester">Pyytäjällä ei ole rekisteröintivarmennetta.</string>
 </resources>

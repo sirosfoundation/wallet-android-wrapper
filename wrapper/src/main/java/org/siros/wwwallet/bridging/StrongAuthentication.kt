@@ -65,12 +65,15 @@ internal class StrongAuthentication(
                 send("unavailable")
             } else {
                 val request = activity.dcApi.activeId()
+                val disclosure = body.optJSONObject("disclosure")
+                if (disclosure != null && request == null) return@addWebMessageListener send("unavailable")
                 val job =
                     activity.lifecycleScope.launch {
                         var status = "cancelled"
                         try {
                             status =
                                 withTimeoutOrNull(120_000) {
+                                    if (disclosure != null) return@withTimeoutOrNull prompt(BIOMETRIC_STRONG, disclosure)
                                     val first = prompt(DEVICE_CREDENTIAL)
                                     when {
                                         first != "verified" -> first
@@ -91,7 +94,10 @@ internal class StrongAuthentication(
         }
     }
 
-    private suspend fun prompt(authenticator: Int): String =
+    private suspend fun prompt(
+        authenticator: Int,
+        disclosure: JSONObject? = null,
+    ): String =
         suspendCancellableCoroutine { continuation ->
             val signal = CancellationSignal()
             continuation.invokeOnCancellation { signal.cancel() }
@@ -101,6 +107,17 @@ internal class StrongAuthentication(
                     .Builder(activity)
                     .setAllowedAuthenticators(authenticator)
                     .setTitle(activity.getString(if (lock) R.string.confirm_screen_lock else R.string.confirm_biometrics))
+
+            if (disclosure != null) {
+                val host = disclosure.getString("host")
+                val summary = disclosure.getString("summary")
+                require(host.length in 1..48 && summary.length in 1..80)
+                builder
+                    .setTitle(activity.getString(R.string.share_with, host))
+                    .setSubtitle(summary)
+                    .setConfirmationRequired(true)
+                if (disclosure.getBoolean("unregistered")) builder.setDescription(activity.getString(R.string.unregistered_requester))
+            }
 
             fun finish(status: String) {
                 if (continuation.isActive) continuation.resume(status)

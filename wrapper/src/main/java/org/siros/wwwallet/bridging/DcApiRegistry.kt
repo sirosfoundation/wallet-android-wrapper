@@ -3,6 +3,7 @@ package org.siros.wwwallet.bridging
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.core.graphics.drawable.toBitmap
 import androidx.credentials.DigitalCredential
@@ -18,7 +19,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.siros.wwwallet.MainViewModel.Companion.DCAPI_CREDENTIALS_FALLBACK_URL
+import org.siros.wwwallet.R
 import org.siros.wwwallet.json.DcApiCredential
 import org.siros.wwwallet.json.DcApiRequest
 import org.siros.wwwallet.json.dcApiLocale
@@ -117,7 +123,8 @@ private suspend fun registerDcApiCredentials(
             .open("siros/$language/zkp.mf2")
             .bufferedReader()
             .use { it.readText() }
-    val snapshot = encodePicker(credentials.mapNotNull { it.group(icon) }, wording)
+    val localized = context.createConfigurationContext(Configuration().apply { setLocale(dcApiLocale) })
+    val snapshot = encodePicker(credentials.mapNotNull { it.group(icon) }, wording, localized.getString(R.string.review_wallet))
     val manager = RegistryManager.create(context)
     if (snapshot.isEmpty()) {
         val config = ClearCredentialRegistryRequest.PerTypeConfig(false, DigitalCredential.TYPE_DIGITAL_CREDENTIAL, listOf(context.packageName))
@@ -159,5 +166,17 @@ internal suspend fun resolveDcApiSelection(
     val hints = if (request.selection is PickerSelection.Wallet) emptyList() else ids
     // Never preselect part of a plan. Old and multi-copy batches have no exact instance.
     val slots = (request.selection as? PickerSelection.Entries)?.slots?.takeIf { chosen.all { !it.credentialId.isNullOrBlank() } }
-    return DcApiSelection(url, hints, DcApiRequest(request.data, request.protocol, slots))
+    // Keep the matcher rows tied to this pending OS request. A skipped or legacy
+    // display always goes to full review. The SDK checks each row after rematching.
+    val shown =
+        slots?.let {
+            val rows =
+                selected.credentials.mapNotNull { entry ->
+                    val envelope = Json.parseToJsonElement(requireNotNull(entry.metadata)) as? JsonObject
+                    if (envelope?.get("display_skipped") != JsonPrimitive(false)) return@mapNotNull null
+                    (envelope["data"] as? JsonObject)?.get("shown") as? JsonArray
+                }
+            if (rows.size == slots.size) JsonArray(rows) else null
+        }
+    return DcApiSelection(url, hints, DcApiRequest(request.data, request.protocol, slots, shown))
 }

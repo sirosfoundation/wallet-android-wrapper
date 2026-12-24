@@ -30,4 +30,7 @@
 
     <string name="confirm_screen_lock">Bekräfta med skärmlåset</string>
     <string name="confirm_biometrics">Bekräfta med biometri</string>
+    <string name="review_wallet">Granska uppgifterna i plånboken</string>
+    <string name="share_with">Dela med %1$s</string>
+    <string name="unregistered_requester">Begäraren saknar registreringscertifikat.</string>
 </resources>
