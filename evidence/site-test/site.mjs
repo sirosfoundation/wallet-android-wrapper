@@ -24,8 +24,8 @@ button{color:white;background:#235bc2}button:disabled{background:#465b74}
 output:not([hidden]){display:grid;place-items:center;background:#ffede8;color:#8f2f12;text-align:center;padding:8px}
 output[data-status=verified]{color:#065636;background:#dff7ec}
 </style>
-<main><article><header>verifier.example <small>Test verifier</small></header>
-<section><h1></h1><p>Review the request in your wallet before sharing.</p></section>
+<main><article><header>localhost:17444 <small>Test verifier</small></header>
+<section><h1></h1><p>Review the requested information before sharing.</p></section>
 <button id="request" disabled>Request credentials</button><output hidden role="status"></output></article>
 <footer>OpenID4VP · Digital Credentials API</footer></main>
 <script nonce="${documentId}">

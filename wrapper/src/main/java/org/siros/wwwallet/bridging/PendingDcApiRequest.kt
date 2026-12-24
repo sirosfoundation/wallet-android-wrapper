@@ -29,6 +29,7 @@ internal class PendingDcApiRequest<T : Any> {
                 put("verifiedOrigin", origin)
                 put("protocol", input.protocol)
                 put("data", input.data)
+                input.shown?.let { put("shown", it) }
                 input.selection?.let { slots ->
                     putJsonArray("selection") {
                         for (slot in slots) {

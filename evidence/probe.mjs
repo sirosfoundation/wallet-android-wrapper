@@ -32,7 +32,7 @@ const waitUntil = async (label, fn, ms = 25000) => {
   } while (Date.now() < end);
   throw Error('Timed out waiting for '+label);
 };
-let dir, active, result, stage, ready, picked, connected = false;
+let dir, active, result, stage, ready, picked, reviewed, connected = false;
 function start(name) {
   dir = OUT+'/en/'+name;
   mkdirSync(dir, {recursive:true});
@@ -249,6 +249,7 @@ async function respond(scenario) {
       await usePasskey(known,'unlock');
       await wait(1100);await attach();continue;
     }
+    reviewed=true;
     if(!strong) {
       assert.equal(action,'share');
       await usePasskey(consent,'disclosure');
@@ -277,7 +278,7 @@ async function respond(scenario) {
 async function present(scenario,title,retry=false) {
   start(scenario+(retry?'-retry':''));
   active=site?null:{...await createRequest(scenario,origin),title};
-  ready=false;result=null;picked=false;
+  ready=false;result=null;picked=false;reviewed=false;
   assert.ok(connected && on('Main'));
   await waitUntil('the credential list',()=>evaluate('!!document.querySelector("[id^=credential-grid-],[id^=credential-slide-]")'));
   frame('ready');
@@ -326,11 +327,17 @@ async function present(scenario,title,retry=false) {
     if(!result) {
       assert.ok(picker());frame('picker');picked=true;
       assert.ok(picker());shell('input tap 860 2220');
-      await waitUntil('wallet callback',()=>result||on('Main'));
+      await waitUntil('wallet callback',()=>result||on('Main')||focus().includes('BiometricPrompt')||existsSync(dir+'/android-prompts.log'));
     }
   }
   if(!result) {
-    await wait(4400);
+    await wait(2200);
+  }
+  if(!result && (focus().includes('BiometricPrompt')||existsSync(dir+'/android-prompts.log'))) {
+    console.log('Direct system prompt after the picker');
+    await waitUntil('the verified website response',()=>result,scenario.startsWith('zkp-') ? 290000 : 90000);
+  }
+  if(!result) {
     await attach();
     await waitUntil('loaded wallet',async()=>{
       if(result)return true;
@@ -372,7 +379,7 @@ async function present(scenario,title,retry=false) {
     assert.ok(chrome() && resumed.includes("com.android.chrome/"),'Chrome not resumed');
     const walletClosed=!shell('dumpsys activity activities | grep -E "Hist +#.*org.siros.wwwallet.MainActivity" || true');
     assert.ok(walletClosed,'Wallet still open after return');
-    result={...result,domFocus:documentState.domFocus,walletClosed,website:new URL(page.url).origin,originalDocument:true,foreground:true};
+    result={...result,reviewed,domFocus:documentState.domFocus,walletClosed,website:new URL(page.url).origin,originalDocument:true,foreground:true};
     console.log('Original Chrome document visible in foreground',result.status,result.code||'');
   }
   if(!site)frame('result');
@@ -397,6 +404,7 @@ try {
     'site-teen-age-refused':['zkp-age-refused'],'site-teen-both-refused':['zkp-both-refused'],
     'site-nym-bank':['zkp-nym-bank'],'site-mdoc':['age-claim'],'site-both':['zkp-both'],'site-age-id':['zkp-age-id'],'site-nym-payment':['zkp-nym-payment'],
     'site-age':['zkp-age'],'site-nym':['zkp-nym'],'site-payment-multi':['payment-multi'], 'site-nym-id':['zkp-nym-id'],
+    'site-cards':['single','multi','age-claim'], 'site-proofs':['zkp-nym','zkp-age','zkp-both','zkp-nym-id'],
     site:['single'], 'site-payment':['payment'], 'site-multi':['multi'], 'site-sca':['sca'],
     base:['multi','sca','age-claim','payment-multi'],
     proof:['zkp-age','zkp-nym','zkp-both','zkp-age-id','zkp-nym-id','zkp-nym-bank','zkp-nym-payment'],

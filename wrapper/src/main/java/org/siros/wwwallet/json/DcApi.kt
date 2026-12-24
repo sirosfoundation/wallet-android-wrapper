@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 import uniffi.engine_adapter_sdk.PickerField
 import uniffi.engine_adapter_sdk.PickerFormat
 import uniffi.engine_adapter_sdk.PickerGroup
+import uniffi.engine_adapter_sdk.PickerShape
 import java.util.Locale
 
 // Credential Manager uses the system language even when the wallet has an app-specific locale.
@@ -23,6 +24,7 @@ data class DcApiCredential(
     val reference: String? = null,
     // A wallet-local instance only for single-copy batches. Never sent to the registry.
     val credentialId: String? = null,
+    val shape: DcApiShape? = null,
 ) {
     internal fun group(icon: ByteArray): PickerGroup? {
         val (kind, type) =
@@ -33,18 +35,34 @@ data class DcApiCredential(
             }
         if (type.isNullOrBlank()) return null
         val fields =
-            display.claimLabels.mapNotNull { (path, labels) ->
-                labels.localized("").takeIf(String::isNotBlank)?.let { PickerField(path, it) }
+            display.claimLabels.map { (path, labels) ->
+                PickerField(path, labels.localized("").takeIf(String::isNotBlank))
             }
         val types = if (kind == PickerFormat.SD_JWT) listOf(type) + ancestors else listOf(type)
-        return PickerGroup(kind, types, display.titles.localized(display.title), display.subtitle, icon, listOf(requireNotNull(reference)), fields)
+        return PickerGroup(
+            kind,
+            types,
+            display.titles.localized(display.title),
+            display.subtitles.localized("").ifBlank { display.subtitle },
+            icon,
+            listOf(requireNotNull(reference)),
+            fields,
+            shape?.let { PickerShape(it.ordinary, it.systems) },
+        )
     }
 }
+
+@Serializable
+data class DcApiShape(
+    val ordinary: Boolean,
+    val systems: List<String>,
+)
 
 @Serializable
 data class DcApiDisplay(
     val title: String,
     val subtitle: String?,
+    val subtitles: Map<String, String> = emptyMap(),
     val titles: Map<String, String>? = null,
     val claimLabels: Map<String, Map<String, String>> = emptyMap(),
 )
@@ -57,7 +75,7 @@ private fun Map<String, String>?.localized(fallback: String): String {
 
     return labels[locale.toLanguageTag().lowercase()]
         ?: label(locale.language)
+        ?: labels[""]
         ?: label("en")
-        ?: labels.values.firstOrNull()
         ?: fallback
 }

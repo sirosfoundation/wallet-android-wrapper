@@ -18,8 +18,8 @@ const fixtures = [entries[0], account, entries[2], entries[1], entries[3], entri
 
 // Disposable verifier identity and signing key. Neither leaves the test process.
 const pem = execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1',
-  '-keyout', '-', '-out', '-', '-nodes', '-days', '2', '-subj', '/CN=verifier.example',
-  '-addext', 'subjectAltName=DNS:verifier.example', '-addext', 'basicConstraints=critical,CA:FALSE',
+  '-keyout', '-', '-out', '-', '-nodes', '-days', '2', '-subj', '/CN=localhost',
+  '-addext', 'subjectAltName=DNS:localhost', '-addext', 'basicConstraints=critical,CA:FALSE',
   '-addext', 'keyUsage=critical,digitalSignature'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const signingKey = createPrivateKey(pem);
 const x5c = [pem.split('-----BEGIN CERTIFICATE-----')[1].split('-----END')[0].replace(/\s/g, '')];
@@ -83,7 +83,7 @@ export async function createRequest(scenario, origin) {
   }
   const recipient = await generateKeyPair('ECDH-ES', { crv: 'P-256' });
   const enc = { ...await exportJWK(recipient.publicKey), alg: 'ECDH-ES', use: 'enc', kid: '1' };
-  const auth = { ...sample, client_id: 'x509_san_dns:verifier.example', expected_origins: [origin],
+  const auth = { ...sample, client_id: 'x509_san_dns:localhost', expected_origins: [origin],
     nonce: fresh(), response_type: 'vp_token', response_mode: 'dc_api.jwt',
     client_metadata: { ...sample.client_metadata, jwks: { keys: [enc] }, encrypted_response_enc_values_supported: ['A128GCM'] } };
   const jar = await new SignJWT(auth).setProtectedHeader({ alg: 'ES256', typ: 'oauth-authz-req+jwt', x5c })

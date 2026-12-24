@@ -51,4 +51,7 @@
 
     <string name="confirm_screen_lock">Confirm with your screen lock</string>
     <string name="confirm_biometrics">Confirm with biometrics</string>
+    <string name="review_wallet">Review details in wallet</string>
+    <string name="share_with">Share with %1$s</string>
+    <string name="unregistered_requester">The requester has no registration certificate.</string>
 </resources>
