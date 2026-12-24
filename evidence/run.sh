@@ -8,6 +8,9 @@ for n in {1..25}; do
 done
 test "$(adb -e shell getprop ro.hardware | tr -d '\r')" = ranchu
 sleep 6
+for setting in window_animation_scale transition_animation_scale animator_duration_scale; do
+  adb -e shell settings put global "$setting" 0.0
+done
 adb -e reverse tcp:17443 tcp:17443
 adb -e shell svc power stayon true
 adb -e shell settings put system screen_off_timeout 1800000
