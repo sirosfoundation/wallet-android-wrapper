@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: sirosfoundation/siros-wallet-core
-          ref: b3121ca4fc0f1726cda656a4be5d47d8cf0abace
+          ref: ee8d92ce971c9350ee5a86dd7528b28d895761e3
           path: core
           persist-credentials: false
       - uses: actions/setup-node@v6
@@ -70,7 +70,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: sirosfoundation/wallet-frontend
-          ref: fc0fc8866dd0734ece5b6dcaf5860f1787a13c4d
+          ref: b5640df26b1f0bbd51c75d0ee5ebac466ca99f42
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
@@ -125,7 +125,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ inputs.reason == 'vc-disclosure' && fromJSON('["site-formats","site-window"]') || inputs.reason == 'vc-labels' && fromJSON('["site-labels","site-window","site-formats"]') || inputs.reason == 'vc-sca' && fromJSON('["site-sca","site-nym-payment"]') || inputs.reason == 'vc-followup' && fromJSON('["site-mdoc","site-teen-both","site-nym-payment","site-nym","site-age-id"]') || inputs.reason == 'vc-independent' && fromJSON('["site-payment","site-payment-multi","site","site-multi","site-both","site-mdoc","site-age","site-nym-id","site-nym-bank","site-teen-age-refused","site-teen-both-refused","site-teen-age","site-teen-both"]') || fromJSON('["single"]') }}
+        suite: ${{ inputs.reason == 'vc-disclosure' && fromJSON('["site-formats","site-window"]') || inputs.reason == 'vc-labels' && fromJSON('["site-labels","site-window","site-formats"]') || inputs.reason == 'vc-sca' && fromJSON('["site-sca","site-nym-payment","site-payment","site-payment-multi"]') || inputs.reason == 'vc-followup' && fromJSON('["site-mdoc","site-teen-both","site-nym-payment","site-nym","site-age-id"]') || inputs.reason == 'vc-independent' && fromJSON('["site-payment","site-payment-multi","site","site-multi","site-both","site-mdoc","site-age","site-nym-id","site-nym-bank","site-teen-age-refused","site-teen-both-refused","site-teen-age","site-teen-both"]') || fromJSON('["single"]') }}
     env:
       SUITE: ${{ matrix.suite == 'single' && inputs.reason || matrix.suite }}
       CORE: ${{ github.workspace }}/core
@@ -179,7 +179,7 @@ jobs:
         with:
           path: frontend
           repository: sirosfoundation/wallet-frontend
-          ref: fc0fc8866dd0734ece5b6dcaf5860f1787a13c4d
+          ref: b5640df26b1f0bbd51c75d0ee5ebac466ca99f42
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
@@ -188,7 +188,7 @@ jobs:
         with:
           path: core
           repository: sirosfoundation/siros-wallet-core
-          ref: b3121ca4fc0f1726cda656a4be5d47d8cf0abace
+          ref: ee8d92ce971c9350ee5a86dd7528b28d895761e3
           persist-credentials: false
       - name: Assemble the test provider for this emulator and signer only
         run: bash evidence/authenticator/build.sh wrapper/build/outputs/apk/debug/wrapper-debug.apk
@@ -205,7 +205,7 @@ jobs:
         uses: actions/download-artifact@v5
         with:
           name: proof-tools
-          run-id: 51457743115
+          run-id: 51695182253
           github-token: ${{ github.token }}
       - run: |
           out=evidence/proofs/.build
